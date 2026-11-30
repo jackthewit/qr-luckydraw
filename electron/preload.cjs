@@ -18,6 +18,19 @@ contextBridge.exposeInMainWorld('electronStage', {
   setConnectionMode: (mode, customUrl = '') =>
     ipcRenderer.invoke('stage:set-connection-mode', { mode, customUrl }),
   openExternal: (url) => ipcRenderer.invoke('stage:open-external', url),
+  listDecks: () => ipcRenderer.invoke('stage:decks-list'),
+  pickAndAddDeck: () => ipcRenderer.invoke('stage:decks-pick-and-add'),
+  saveDeckBytes: (name, bytes) => ipcRenderer.invoke('stage:decks-save-bytes', { name, bytes }),
+  readDeckBytes: (deckId) => ipcRenderer.invoke('stage:decks-read-bytes', deckId),
+  deleteDeck: (deckId) => ipcRenderer.invoke('stage:decks-delete', deckId),
+  onDecksChange: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, decks) => callback(decks);
+    ipcRenderer.on('stage:decks-changed', listener);
+    return () => {
+      ipcRenderer.removeListener('stage:decks-changed', listener);
+    };
+  },
   onStateChange: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, state) => callback(state);

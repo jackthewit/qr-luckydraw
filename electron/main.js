@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, screen, ipcMain, globalShortcut, shell, Menu } from 'electron';
+import { app, BrowserWindow, screen, ipcMain, globalShortcut, shell, Menu, dialog } from 'electron';
 import { ensureLocalServer, stopLocalServer } from './localServer.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -34,6 +36,164 @@ let appSettings = {
 
 function getSettingsPath() {
   return path.join(app.getPath('userData'), 'electron-stage-settings.json');
+}
+
+function getDecksDir() {
+  const dir = path.join(app.getPath('userData'), 'slide-decks');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function getDecksMetaPath() {
+  return path.join(getDecksDir(), 'decks-meta.json');
+}
+
+function loadDecksMeta() {
+  try {
+    const p = getDecksMetaPath();
+    if (!fs.existsSync(p)) return [];
+    const arr = JSON.parse(fs.readFileSync(p, 'utf-8'));
+    if (!Array.isArray(arr)) return [];
+    const dir = getDecksDir();
+    return arr.filter((d) => d?.id && d?.fileName && fs.existsSync(path.join(dir, d.fileName)));
+  } catch {
+    return [];
+  }
+}
+
+function saveDecksMeta(list) {
+  try {
+    fs.writeFileSync(getDecksMetaPath(), JSON.stringify(list, null, 2), 'utf-8');
+  } catch {
+    // 메타 저장 실패 무시
+  }
+}
+
+function broadcastDecksChanged() {
+  const list = loadDecksMeta();
+  for (const win of [adminWindow, stageWindow]) {
+    if (win && !win.isDestroyed()) {
+      try {
+        win.webContents.send('stage:decks-changed', list);
+      } catch {}
+    }
+  }
+  return list;
+}
+
+function runExecFile(cmd, args, timeoutMs = 90000) {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, { timeout: timeoutMs, windowsHide: true }, (err, stdout, stderr) => {
+      if (err) {
+        reject(new Error(stderr?.trim() || err.message || '변환 명령 실행 실패'));
+      } else {
+        resolve({ stdout, stderr });
+      }
+    });
+  });
+}
+
+// Windows PowerPoint COM 또는 LibreOffice를 사용해 PPTX/PPT 파일을 원본 그대로 PDF로 자동 변환
+async function convertOfficeDeckToPdf(srcPath, destPdfPath) {
+  const absSrc = path.resolve(srcPath);
+  const absDest = path.resolve(destPdfPath);
+
+  if (process.platform === 'win32') {
+    // 1순위: Windows에 설치된 Microsoft PowerPoint COM 자동화 (글꼴·레이아웃 100% 원본 보존)
+    const psSrc = absSrc.replace(/'/g, "''");
+    const psDest = absDest.replace(/'/g, "''");
+    const psScript = `
+$ErrorActionPreference = 'Stop'
+$ppt = $null
+$pres = $null
+try {
+  $ppt = New-Object -ComObject PowerPoint.Application
+  $pres = $ppt.Presentations.Open('${psSrc}', [Microsoft.Office.Core.MsoTriState]::msoTrue, [Microsoft.Office.Core.MsoTriState]::msoFalse, [Microsoft.Office.Core.MsoTriState]::msoFalse)
+  $pres.SaveAs('${psDest}', 32)
+} finally {
+  if ($pres -ne $null) { $pres.Close() }
+  if ($ppt -ne $null) {
+    if ($ppt.Presentations.Count -eq 0) { $ppt.Quit() }
+    [System.Runtime.Interopservices.Marshal]::ReleaseComObject($ppt) | Out-Null
+  }
+}
+`;
+    try {
+      await runExecFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psScript],
+        120000
+      );
+      if (fs.existsSync(absDest) && fs.statSync(absDest).size > 100) {
+        return absDest;
+      }
+    } catch {
+      // PowerPoint가 없거나 실패하면 LibreOffice(soffice) 폴백 시도
+    }
+  }
+
+  // 2순위: LibreOffice 헤드리스 변환 (Windows/macOS 공용)
+  const outDir = path.dirname(absDest);
+  const sofficeCandidates =
+    process.platform === 'win32'
+      ? [
+          'soffice',
+          'C:\\Program Files\\LibreOffice\\program\\soffice.exe',
+          'C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe',
+        ]
+      : ['soffice', '/Applications/LibreOffice.app/Contents/MacOS/soffice'];
+
+  for (const bin of sofficeCandidates) {
+    try {
+      await runExecFile(bin, ['--headless', '--convert-to', 'pdf', '--outdir', outDir, absSrc], 120000);
+      const generatedName = `${path.basename(absSrc, path.extname(absSrc))}.pdf`;
+      const generatedPath = path.join(outDir, generatedName);
+      if (fs.existsSync(generatedPath)) {
+        if (generatedPath !== absDest) {
+          fs.renameSync(generatedPath, absDest);
+        }
+        return absDest;
+      }
+    } catch {
+      // 다음 후보 시도
+    }
+  }
+
+  throw new Error(
+    'PPT/PPTX 자동 변환을 위해 Microsoft PowerPoint 또는 LibreOffice가 필요합니다. PowerPoint에서 PDF로 저장한 뒤 PDF 파일을 추가해 주세요.'
+  );
+}
+
+async function importDeckFromLocalPath(filePath, customDisplayName = '') {
+  const ext = path.extname(filePath).toLowerCase();
+  const baseName = customDisplayName || path.basename(filePath, ext);
+  const deckId = `deck_${Date.now()}_${crypto.randomUUID().slice(0, 6)}`;
+  const destFileName = `${deckId}.pdf`;
+  const destPath = path.join(getDecksDir(), destFileName);
+
+  if (ext === '.pdf') {
+    fs.copyFileSync(filePath, destPath);
+  } else if (ext === '.pptx' || ext === '.ppt') {
+    await convertOfficeDeckToPdf(filePath, destPath);
+  } else {
+    throw new Error('PDF, PPTX, PPT 파일만 장표로 추가할 수 있습니다.');
+  }
+
+  const stat = fs.statSync(destPath);
+  const metaItem = {
+    id: deckId,
+    name: baseName,
+    originalName: path.basename(filePath),
+    fileName: destFileName,
+    size: stat.size,
+    sourceExt: ext.replace('.', '').toUpperCase(),
+    addedAt: new Date().toISOString(),
+  };
+
+  const list = [metaItem, ...loadDecksMeta()];
+  saveDecksMeta(list);
+  broadcastDecksChanged();
+  return { deck: metaItem, decks: list };
 }
 
 function loadSettings() {
@@ -626,6 +786,76 @@ function registerIpcHandlers() {
     if (url && /^https?:\/\//i.test(String(url))) {
       shell.openExternal(String(url));
     }
+  });
+
+  // 슬라이드 장표(PDF · PPTX · PPT) 로컬 무제한 용량 관리 IPC
+  ipcMain.handle('stage:decks-list', () => loadDecksMeta());
+
+  ipcMain.handle('stage:decks-pick-and-add', async () => {
+    const parentWin = adminWindow && !adminWindow.isDestroyed() ? adminWindow : undefined;
+    const res = await dialog.showOpenDialog(parentWin, {
+      title: '슬라이드쇼 장표 파일 선택 (PDF · PPTX · PPT)',
+      properties: ['openFile'],
+      filters: [
+        { name: '장표 파일 (PDF, PowerPoint)', extensions: ['pdf', 'pptx', 'ppt'] },
+        { name: 'PDF 문서', extensions: ['pdf'] },
+        { name: 'PowerPoint 문서', extensions: ['pptx', 'ppt'] },
+      ],
+    });
+    if (res.canceled || !res.filePaths?.[0]) {
+      return { canceled: true, decks: loadDecksMeta() };
+    }
+    try {
+      const imported = await importDeckFromLocalPath(res.filePaths[0]);
+      return { canceled: false, ...imported };
+    } catch (err) {
+      return { canceled: false, error: err.message || '장표 추가 중 오류가 발생했습니다.', decks: loadDecksMeta() };
+    }
+  });
+
+  ipcMain.handle('stage:decks-save-bytes', async (_event, { name, bytes } = {}) => {
+    if (!name || !bytes) {
+      return { error: '파일 데이터가 올바르지 않습니다.', decks: loadDecksMeta() };
+    }
+    const ext = path.extname(String(name)).toLowerCase() || '.pdf';
+    const tmpPath = path.join(app.getPath('temp'), `ld_upload_${Date.now()}${ext}`);
+    try {
+      const buf = Buffer.from(bytes);
+      fs.writeFileSync(tmpPath, buf);
+      const imported = await importDeckFromLocalPath(tmpPath, path.basename(String(name), ext));
+      return imported;
+    } catch (err) {
+      return { error: err.message || '장표 저장 중 오류가 발생했습니다.', decks: loadDecksMeta() };
+    } finally {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {}
+    }
+  });
+
+  ipcMain.handle('stage:decks-read-bytes', (_event, deckId) => {
+    const list = loadDecksMeta();
+    const found = list.find((d) => d.id === deckId);
+    if (!found) return null;
+    const target = path.join(getDecksDir(), found.fileName);
+    if (!fs.existsSync(target)) return null;
+    const buf = fs.readFileSync(target);
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  });
+
+  ipcMain.handle('stage:decks-delete', (_event, deckId) => {
+    const list = loadDecksMeta();
+    const target = list.find((d) => d.id === deckId);
+    if (target) {
+      try {
+        const p = path.join(getDecksDir(), target.fileName);
+        if (fs.existsSync(p)) fs.unlinkSync(p);
+      } catch {}
+    }
+    const next = list.filter((d) => d.id !== deckId);
+    saveDecksMeta(next);
+    broadcastDecksChanged();
+    return { decks: next };
   });
 }
 

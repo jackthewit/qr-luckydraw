@@ -24,6 +24,7 @@ import {
   Flag,
   Volume2,
   Pause,
+  Gamepad2,
 } from 'lucide-react';
 import { isParticipantEligible } from '../../utils/eligibility.js';
 import {
@@ -32,6 +33,7 @@ import {
   MAX_DRAW_COUNT_PER_TERM,
 } from '../../utils/stagePerformance.js';
 import { CEREMONY_TRACKS, taegeukgiUrl } from '../../utils/ceremonyAssets.js';
+import SlideDirectorPanel from './SlideDirectorPanel.jsx';
 
 function formatAudioTime(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -120,9 +122,12 @@ export default function LiveDirectorPanel({
     if (isGameRunning || needsMemoToProceed) return;
     if (isCelebrationOpen) sendStageCommand(event.id, 'close-celebration');
 
-    // 보조 모니터에 태극기가 아직 안 떠 있으면 즉시 태극기 송출!
+    // 보조 모니터에 태극기가 아직 안 떠 있으면 즉시 태극기 전체화면 송출!
     if (!showCeremonyFlag || showStandbyCover) {
       patchStage({ showCeremonyFlag: true, showStandbyCover: false });
+      if (typeof window !== 'undefined' && window.electronStage?.setStageFullscreen) {
+        window.electronStage.setStageFullscreen(true).catch(() => {});
+      }
     }
     setCeremonyPanelOpen(true);
 
@@ -178,6 +183,10 @@ export default function LiveDirectorPanel({
     } else {
       setCeremonyPanelOpen(true);
       patchStage({ showCeremonyFlag: true, showStandbyCover: false });
+      // 태극기 송출 시 자동으로 보조 모니터 전체화면 전환
+      if (typeof window !== 'undefined' && window.electronStage?.setStageFullscreen) {
+        window.electronStage.setStageFullscreen(true).catch(() => {});
+      }
     }
   };
 
@@ -255,6 +264,13 @@ export default function LiveDirectorPanel({
     patchStage({ drawMode: modeId });
   };
 
+  const handleSwitchToGameMode = () => {
+    if (isGameRunning || needsMemoToProceed) return;
+    stopCeremonyAudio();
+    setCeremonyPanelOpen(false);
+    patchStage({ showStandbyCover: false, showCeremonyFlag: false });
+  };
+
   const handleToggleStandbyCover = () => {
     if (isGameRunning || needsMemoToProceed) {
       if (needsMemoToProceed) {
@@ -269,7 +285,10 @@ export default function LiveDirectorPanel({
       stopCeremonyAudio();
       setCeremonyPanelOpen(false);
     }
-    patchStage({ showStandbyCover: nextStandby, ...(nextStandby ? { showCeremonyFlag: false } : {}) });
+    patchStage({
+      showStandbyCover: nextStandby,
+      ...(nextStandby ? { showCeremonyFlag: false } : {}),
+    });
   };
 
   const handleNextRegularMode = () => {
@@ -363,10 +382,10 @@ export default function LiveDirectorPanel({
                 : isGameRunning
                 ? '⚡ 추첨 순차 진행 중'
                 : showCeremonyFlag
-                ? '🇰🇷 국민의례 (태극기 송출 중)'
+                ? '🇰🇷 국민의례 (태극기 전체화면 송출 중)'
                 : showStandbyCover
-                ? '🖼️ 대기 장표(첫 장) 송출 중'
-                : '대기 중 (추첨 준비 완료)'}
+                ? '📊 장표 슬라이드쇼 송출 중'
+                : '🎮 게임 모드 (추첨 준비 완료)'}
             </strong>
           </span>
 
@@ -385,44 +404,70 @@ export default function LiveDirectorPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={isGameRunning || needsMemoToProceed}
-            onClick={handleToggleCeremonyMode}
-            className={`px-4 py-2 rounded-xl border-2 border-[#161514] shadow-[2px_2px_0_#161514] text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition ${
-              showCeremonyFlag
-                ? 'bg-[#1E3A8A] text-[#FFFFFF] hover:bg-[#1E40AF]'
-                : 'bg-[#DBEAFE] text-[#161514] hover:bg-[#BFDBFE]'
-            }`}
-          >
-            <Flag className={`w-4 h-4 ${showCeremonyFlag ? 'text-[#FACC15]' : 'text-[#2563EB]'}`} />
-            <span>{showCeremonyFlag ? '국민의례 송출 중 (종료)' : '국민의례 · 태극기'}</span>
-          </button>
+          {/* 3단 송출 화면 전환: 장표 송출 모드 ↔ 게임 모드 ↔ 국민의례(태극기) */}
+          <div className="inline-flex rounded-xl bg-[#FAF6EE] p-1 border-2 border-[#161514] shadow-[2px_2px_0_#161514] gap-1">
+            <button
+              type="button"
+              disabled={isGameRunning || needsMemoToProceed}
+              onClick={handleToggleStandbyCover}
+              className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition ${
+                showStandbyCover && !showCeremonyFlag
+                  ? 'bg-[#2563EB] text-[#FFFFFF]'
+                  : 'text-[#161514] hover:bg-[#FEF9C3]'
+              }`}
+            >
+              <Presentation className={`w-4 h-4 ${showStandbyCover && !showCeremonyFlag ? 'text-[#FACC15]' : 'text-[#EA4335]'}`} />
+              <span>장표 송출 모드</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={isGameRunning || needsMemoToProceed}
-            onClick={handleToggleStandbyCover}
-            className={`px-4 py-2 rounded-xl border-2 border-[#161514] shadow-[2px_2px_0_#161514] text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition ${
-              showStandbyCover
-                ? 'bg-[#2563EB] text-[#FFFFFF] hover:bg-[#1D4ED8]'
-                : 'bg-[#FEF9C3] text-[#161514] hover:bg-[#FACC15]'
-            }`}
-          >
-            <Presentation className={`w-4 h-4 ${showStandbyCover ? 'text-[#FACC15]' : 'text-[#EA4335]'}`} />
-            <span>{showStandbyCover ? '대기 장표 송출 중 (게임 복귀)' : '대기 장표 띄우기 (첫 장)'}</span>
-          </button>
+            <button
+              type="button"
+              disabled={isGameRunning || needsMemoToProceed}
+              onClick={handleSwitchToGameMode}
+              className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition ${
+                !showStandbyCover && !showCeremonyFlag
+                  ? 'bg-[#161514] text-[#FACC15]'
+                  : 'text-[#161514] hover:bg-[#E5E0D5]'
+              }`}
+            >
+              <Gamepad2 className="w-4 h-4" />
+              <span>게임 모드</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isGameRunning || needsMemoToProceed}
+              onClick={handleToggleCeremonyMode}
+              className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition ${
+                showCeremonyFlag
+                  ? 'bg-[#1E3A8A] text-[#FFFFFF]'
+                  : 'text-[#161514] hover:bg-[#DBEAFE]'
+              }`}
+            >
+              <Flag className={`w-4 h-4 ${showCeremonyFlag ? 'text-[#FACC15]' : 'text-[#2563EB]'}`} />
+              <span>국민의례 · 태극기</span>
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={openGamePopupWindow}
-            className="px-4 py-2 rounded-xl bg-[#FAF6EE] hover:bg-[#FACC15] border-2 border-[#161514] shadow-[2px_2px_0_#161514] text-xs sm:text-sm font-black text-[#161514] flex items-center gap-1.5 cursor-pointer transition"
+            className="px-3.5 py-2 rounded-xl bg-[#FAF6EE] hover:bg-[#FACC15] border-2 border-[#161514] shadow-[2px_2px_0_#161514] text-xs sm:text-sm font-black text-[#161514] flex items-center gap-1.5 cursor-pointer transition"
           >
-            <span>송출 화면 팝업 열기</span>
+            <span>송출 화면 열기</span>
             <ExternalLink className="w-4 h-4 text-[#2563EB]" />
           </button>
         </div>
       </div>
+
+      {/* ★ 장표 송출 모드(PDF · PPTX 슬라이드쇼) 전용 조종석 (기존 대기 장표 기능 대체!) ★ */}
+      {showStandbyCover && !showCeremonyFlag && !isGameRunning && !isCelebrationOpen && (
+        <SlideDirectorPanel
+          stageCfg={stageCfg}
+          patchStage={patchStage}
+          onSwitchToGame={handleSwitchToGameMode}
+        />
+      )}
 
       {/* ★ 국민의례 전용 태극기 & 행정안전부 공식 음원 4종 재생 콘솔 ★ */}
       {(showCeremonyFlag || ceremonyPanelOpen || isCeremonyPlaying) && (

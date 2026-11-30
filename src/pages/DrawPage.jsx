@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import standbyCoverUrl from '../assets/standby-cover.jpg';
 import { taegeukgiUrl } from '../utils/ceremonyAssets.js';
+import SlideShowOverlay from '../components/draw/SlideShowOverlay.jsx';
 import { useEventStore } from '../context/EventContext.jsx';
 import { getTheme } from '../utils/themes.js';
 import { isParticipantEligible } from '../utils/eligibility.js';
@@ -583,7 +584,7 @@ export default function DrawPage() {
             <button
               type="button"
               onClick={toggleStandbyCover}
-              title="게임 대기 중 행사 첫 장표 표시 전환 (단축키 B)"
+              title="장표 슬라이드쇼 / 게임 모드 전환 (단축키 B)"
               className={`px-3 py-2 border-2 border-[#161514] text-xs font-black shadow-[3px_3px_0_#161514] flex items-center gap-1.5 cursor-pointer transition ${
                 isStandbyCoverOn
                   ? 'bg-[#FACC15] text-[#161514]'
@@ -591,7 +592,7 @@ export default function DrawPage() {
               }`}
             >
               <Presentation className="w-3.5 h-3.5 text-[#EA4335]" />
-              <span>{isStandbyCoverOn ? '게임 화면으로' : '대기 장표'}</span>
+              <span>{isStandbyCoverOn ? '게임 화면으로' : '장표 송출'}</span>
             </button>
           </>
         )}
@@ -623,35 +624,25 @@ export default function DrawPage() {
         </button>
       </div>
 
-      {/* 국민의례 풀스크린 대한민국 표준 태극기 송출 레이어 */}
+      {/* 국민의례 풀스크린 대한민국 표준 태극기 (여백 없이 순백 화면 전체를 꽉 채우는 웅장한 태극기!) */}
       {isCeremonyFlagOn && (
-        <div
-          className="fixed inset-0 z-45 flex items-center justify-center p-[4.5vh] animate-stage-in"
-          style={{
-            background: 'radial-gradient(circle at 50% 45%, #162447 0%, #091024 72%, #050914 100%)',
-          }}
-        >
-          <div className="w-full h-full max-w-[1520px] flex items-center justify-center">
-            <img
-              src={taegeukgiUrl}
-              alt="대한민국 국기 (태극기)"
-              className="max-w-full max-h-full aspect-[3/2] object-contain shadow-[0_24px_80px_rgba(0,0,0,0.65)] border border-white/15 select-none pointer-events-none"
-            />
-          </div>
-        </div>
-      )}
-
-      {/* 게임 대기 중 행사 표지 첫 장표 풀스크린 송출 레이어 (오작동 방지를 위해 본문 클릭 해제 차단, 우측 상단 버튼·단축키 B·부조정실로만 해제) */}
-      {isStandbyCoverOn && (
-        <div
-          className="fixed inset-0 z-45 bg-[#0c1638] flex items-center justify-center animate-stage-in"
-        >
+        <div className="fixed inset-0 z-45 bg-[#FFFFFF] flex items-center justify-center overflow-hidden animate-stage-in">
           <img
-            src={standbyCoverUrl}
-            alt={activeEvent.title}
+            src={taegeukgiUrl}
+            alt="대한민국 국기 (태극기)"
             className="w-full h-full object-contain select-none pointer-events-none"
           />
         </div>
+      )}
+
+      {/* 장표 송출 모드: PDF / PPTX 슬라이드쇼 풀스크린 송출 레이어 (기존 대기 장표 대체) */}
+      {isStandbyCoverOn && (
+        <SlideShowOverlay
+          activeDeckId={stageCfg.activeDeckId}
+          currentSlideIndex={stageCfg.currentSlideIndex}
+          slideBlackout={stageCfg.slideBlackout}
+          fallbackAlt={activeEvent.title}
+        />
       )}
 
       {/* 단축키 인원 변경 시 조용한 1.8초 확인 토스트 */}
