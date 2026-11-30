@@ -9,6 +9,7 @@ import {
   HardDrive,
   Tv,
   Presentation,
+  ArrowLeftRight,
 } from 'lucide-react';
 
 // Electron 데스크톱 앱 환경에서만 부조정실 최상단에 노출되는 듀얼 모니터 송출 제어 바
@@ -41,6 +42,7 @@ export default function DesktopStageBar() {
 
   const {
     displays = [],
+    adminDisplayId,
     stageDisplayId,
     stageOpen,
     stageFullscreen,
@@ -52,6 +54,9 @@ export default function DesktopStageBar() {
   } = desktopState;
 
   const shortcutLabel = platform === 'darwin' ? 'Cmd+Shift+F' : 'Ctrl+Shift+F';
+  const swapShortcutLabel = platform === 'darwin' ? 'Cmd+Shift+S' : 'Ctrl+Shift+S';
+  const adminDispInfo = displays.find((d) => d.id === adminDisplayId);
+  const stageDispInfo = displays.find((d) => d.id === stageDisplayId);
 
   const runAction = async (key, fn) => {
     setBusyAction(key);
@@ -86,7 +91,8 @@ export default function DesktopStageBar() {
           </span>
 
           <span className="text-xs font-bold text-[#D6D3CE] hidden md:inline">
-            전체화면 단축키: <strong className="text-[#FACC15]">{shortcutLabel}</strong>
+            전체화면: <strong className="text-[#FACC15]">{shortcutLabel}</strong> · 모니터 맞바꾸기:{' '}
+            <strong className="text-[#FCA5A5]">{swapShortcutLabel}</strong>
           </span>
         </div>
 
@@ -126,9 +132,23 @@ export default function DesktopStageBar() {
         </div>
       </div>
 
-      {/* 하단 핵심 조작 바: 송출 모니터 선택 + 보조 모니터 전체화면 토글 + 송출 창 열기/닫기 */}
+      {/* 하단 핵심 조작 바: 메인↔보조 모니터 맞바꾸기 + 송출 모니터 선택 + 전체화면 토글 + 송출 창 열기/닫기 */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-[#FAF6EE]/15">
         <div className="flex flex-wrap items-center gap-2">
+          {/* ★ 핵심: 부조정실 ↔ 송출 화면 모니터 원클릭 맞바꾸기 (Swap) ★ */}
+          {typeof bridge.swapDisplays === 'function' && (
+            <button
+              type="button"
+              disabled={busyAction === 'swap' || displays.length < 2}
+              onClick={() => runAction('swap', () => bridge.swapDisplays())}
+              title={`부조정실과 송출 화면이 서로 반대 모니터에 있을 때 한 번에 맞바꿉니다 (${swapShortcutLabel})`}
+              className="px-4 py-2 rounded-xl bg-[#EA4335] hover:bg-[#DC2626] disabled:bg-[#3A3733] disabled:text-[#A8A29E] border-2 border-[#FAF6EE] text-xs sm:text-sm font-black text-[#FFFFFF] flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed transition shadow-[3px_3px_0_#FACC15] disabled:shadow-none"
+            >
+              <ArrowLeftRight className="w-4 h-4 text-[#FACC15]" />
+              <span>메인 ↔ 보조 모니터 맞바꾸기</span>
+            </button>
+          )}
+
           <div className="flex items-center gap-2 bg-[#272522] border border-[#FAF6EE]/25 rounded-xl px-3 py-1.5">
             <Monitor className="w-4 h-4 text-[#FACC15] shrink-0" />
             <label htmlFor="desktop-stage-display-select" className="text-xs font-black text-[#D6D3CE]">
@@ -146,12 +166,17 @@ export default function DesktopStageBar() {
             >
               {displays.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.isPrimary ? `[노트북 주 모니터] ` : `[보조 모니터 · 추천] `}
-                  {d.label} ({d.bounds.width}×{d.bounds.height})
+                  모니터 {d.index} · {d.isPrimary ? '주 모니터' : '보조 모니터'} ({d.bounds.width}×{d.bounds.height})
                 </option>
               ))}
             </select>
           </div>
+
+          {adminDispInfo && stageDispInfo && (
+            <span className="text-[11px] font-bold text-[#D6D3CE] hidden 2xl:inline">
+              현재: 부조정실=모니터 {adminDispInfo.index} / 송출=모니터 {stageDispInfo.index}
+            </span>
+          )}
 
           <button
             type="button"
@@ -161,7 +186,7 @@ export default function DesktopStageBar() {
             className="px-3 py-2 rounded-xl bg-[#272522] hover:bg-[#3A3733] border border-[#FAF6EE]/25 text-xs font-black text-[#FAF6EE] flex items-center gap-1.5 cursor-pointer transition"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${busyAction === 'refresh' ? 'animate-spin' : ''}`} />
-            <span>모니터 재스캔</span>
+            <span>재스캔</span>
           </button>
         </div>
 

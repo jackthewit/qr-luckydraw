@@ -9,6 +9,9 @@ contextBridge.exposeInMainWorld('electronStage', {
   closeStage: () => ipcRenderer.invoke('stage:close'),
   moveStageToDisplay: (displayId, options = {}) =>
     ipcRenderer.invoke('stage:move-display', { displayId, ...options }),
+  moveAdminToDisplay: (displayId) =>
+    ipcRenderer.invoke('stage:move-admin-display', { displayId }),
+  swapDisplays: () => ipcRenderer.invoke('stage:swap-displays'),
   setStageFullscreen: (fullscreen) => ipcRenderer.invoke('stage:set-fullscreen', Boolean(fullscreen)),
   toggleStageFullscreen: () => ipcRenderer.invoke('stage:toggle-fullscreen'),
   setPptAltTabSync: (enabled) => ipcRenderer.invoke('stage:set-ppt-sync', Boolean(enabled)),

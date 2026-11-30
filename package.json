@@ -1,6 +1,6 @@
 {
   "name": "qr-luckydraw",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "QR 현장 참여 및 듀얼 모니터 럭키드로우 무대 송출 앱",
   "private": true,
   "type": "module",

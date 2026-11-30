@@ -26,6 +26,7 @@ let stageHiddenByAppSwitch = false;
 let appSettings = {
   connectionMode: 'cloud', // 'cloud' | 'local'
   cloudUrl: DEFAULT_CLOUD_URL,
+  adminDisplayId: null,
   stageDisplayId: null,
   autoFullscreenOnSecondary: true,
   pptAltTabSync: true, // PPT 발표자 도구 ↔ 럭키드로우 부조정실 Alt+Tab 동시 전환 모드 (기본 ON)
@@ -74,6 +75,16 @@ function getDisplayList() {
   }));
 }
 
+function resolveAdminDisplay(preferredId = appSettings.adminDisplayId) {
+  const displays = screen.getAllDisplays();
+  const primary = screen.getPrimaryDisplay();
+  if (preferredId !== null && preferredId !== undefined) {
+    const matched = displays.find((d) => d.id === preferredId);
+    if (matched) return matched;
+  }
+  return primary;
+}
+
 function resolveStageDisplay(preferredId = appSettings.stageDisplayId) {
   const displays = screen.getAllDisplays();
   const primary = screen.getPrimaryDisplay();
@@ -81,8 +92,9 @@ function resolveStageDisplay(preferredId = appSettings.stageDisplayId) {
     const matched = displays.find((d) => d.id === preferredId);
     if (matched) return matched;
   }
-  const secondary = displays.find((d) => d.id !== primary.id);
-  return secondary || primary;
+  const adminDisp = resolveAdminDisplay();
+  const other = displays.find((d) => d.id !== adminDisp.id);
+  return other || primary;
 }
 
 function getActiveBaseUrl() {
@@ -101,8 +113,9 @@ function isOurAppFocused() {
 function buildDesktopState() {
   const displays = getDisplayList();
   const primary = screen.getPrimaryDisplay();
+  const adminDisplay = resolveAdminDisplay();
   const targetDisplay = resolveStageDisplay();
-  const hasSecondaryDisplay = displays.some((d) => !d.isPrimary);
+  const hasSecondaryDisplay = displays.length >= 2;
   const stageAlive = Boolean(stageWindow && !stageWindow.isDestroyed());
 
   return {
@@ -111,6 +124,7 @@ function buildDesktopState() {
     displays,
     primaryDisplayId: primary.id,
     hasSecondaryDisplay,
+    adminDisplayId: adminDisplay?.id ?? primary.id,
     stageDisplayId: targetDisplay?.id ?? primary.id,
     stageOpen: stageAlive && stageDesiredOpen,
     stageVisibleNow: stageAlive ? stageWindow.isVisible() : false,
@@ -340,9 +354,90 @@ function toggleStageFullscreenInternal() {
   return setStageFullscreenInternal(!stageDesiredFullscreen);
 }
 
+// Windows에서 최대화 상태인 부조정실 창도 다른 모니터로 확실히 이동·재최대화하는 헬퍼
+function moveAdminWindowToDisplay(targetDisplay) {
+  if (!adminWindow || adminWindow.isDestroyed() || !targetDisplay) return;
+  const { workArea } = targetDisplay;
+  const wasMaximized = adminWindow.isMaximized();
+  if (wasMaximized) {
+    adminWindow.unmaximize();
+  }
+
+  const w = Math.min(1400, Math.max(960, workArea.width - 40));
+  const h = Math.min(900, Math.max(660, workArea.height - 40));
+  const x = Math.round(workArea.x + Math.max(0, (workArea.width - w) / 2));
+  const y = Math.round(workArea.y + Math.max(0, (workArea.height - h) / 2));
+
+  adminWindow.setBounds({ x, y, width: w, height: h }, false);
+  setTimeout(() => {
+    if (!adminWindow || adminWindow.isDestroyed()) return;
+    adminWindow.setBounds({ x, y, width: w, height: h }, false);
+    if (wasMaximized) {
+      adminWindow.maximize();
+    }
+    adminWindow.focus();
+    broadcastDesktopState();
+  }, 80);
+}
+
+// 부조정실(컨트롤러) ↔ 송출 화면 두 창의 모니터를 원클릭으로 통째로 맞바꾸기 (Swap!)
+async function swapAdminAndStageDisplays() {
+  const displays = screen.getAllDisplays();
+  if (displays.length < 2) {
+    return broadcastDesktopState();
+  }
+
+  // 실제 현재 각 창이 놓인 디스플레이 기준으로 정확히 맞바꾸기
+  const curAdminDisp =
+    adminWindow && !adminWindow.isDestroyed()
+      ? screen.getDisplayMatching(adminWindow.getBounds())
+      : resolveAdminDisplay();
+
+  const curStageDisp =
+    stageWindow && !stageWindow.isDestroyed()
+      ? screen.getDisplayMatching(stageWindow.getBounds())
+      : resolveStageDisplay();
+
+  let nextAdminDisp;
+  let nextStageDisp;
+
+  if (curAdminDisp.id !== curStageDisp.id) {
+    nextAdminDisp = curStageDisp;
+    nextStageDisp = curAdminDisp;
+  } else {
+    const otherDisp = displays.find((d) => d.id !== curAdminDisp.id) || displays[0];
+    nextAdminDisp = curAdminDisp;
+    nextStageDisp = otherDisp;
+  }
+
+  appSettings.adminDisplayId = nextAdminDisp.id;
+  appSettings.stageDisplayId = nextStageDisp.id;
+  saveSettings();
+
+  // 1) 부조정실을 반대쪽 모니터로 이동
+  moveAdminWindowToDisplay(nextAdminDisp);
+
+  // 2) 송출 창도 반대쪽 모니터로 이동 (열려있지 않으면 새로 열기)
+  if (!stageWindow || stageWindow.isDestroyed()) {
+    await createOrShowStageWindow({
+      displayId: nextStageDisp.id,
+      fullscreen: stageDesiredFullscreen,
+    });
+  } else {
+    stageDesiredOpen = true;
+    stageHiddenByAppSwitch = false;
+    applyStageGeometry(stageWindow, nextStageDisp, stageDesiredFullscreen, {
+      bringToFront: true,
+    });
+  }
+
+  return broadcastDesktopState();
+}
+
 async function createAdminWindow() {
-  const primary = screen.getPrimaryDisplay();
-  const { workArea } = primary;
+  const adminDisp = resolveAdminDisplay();
+  appSettings.adminDisplayId = adminDisp.id;
+  const { workArea } = adminDisp;
 
   adminWindow = new BrowserWindow({
     title: '럭키드로우 부조정실',
@@ -478,6 +573,18 @@ function registerIpcHandlers() {
     return broadcastDesktopState();
   });
 
+  ipcMain.handle('stage:swap-displays', async () => {
+    return swapAdminAndStageDisplays();
+  });
+
+  ipcMain.handle('stage:move-admin-display', (_event, { displayId } = {}) => {
+    const targetDisplay = resolveAdminDisplay(displayId);
+    appSettings.adminDisplayId = targetDisplay.id;
+    saveSettings();
+    moveAdminWindowToDisplay(targetDisplay);
+    return broadcastDesktopState();
+  });
+
   ipcMain.handle('stage:set-fullscreen', async (_event, fullscreen) => {
     return setStageFullscreenInternal(Boolean(fullscreen));
   });
@@ -581,9 +688,14 @@ if (!gotSingleInstanceLock) {
       localServerInfo = await ensureLocalServer({ dataDir });
     }
 
-    // 전역 단축키: 어느 창에 포커스가 있든 Ctrl+Shift+F (macOS: Cmd+Shift+F)로 보조 모니터 전체화면 즉시 토글!
+    // 전역 단축키:
+    // 1) Ctrl+Shift+F (macOS: Cmd+Shift+F) -> 보조 모니터 송출 창 전체화면 토글
+    // 2) Ctrl+Shift+S (macOS: Cmd+Shift+S) -> 부조정실 ↔ 송출 화면 모니터 맞바꾸기 (Swap!)
     globalShortcut.register('CommandOrControl+Shift+F', () => {
       toggleStageFullscreenInternal();
+    });
+    globalShortcut.register('CommandOrControl+Shift+S', () => {
+      swapAdminAndStageDisplays();
     });
 
     await createAdminWindow();
