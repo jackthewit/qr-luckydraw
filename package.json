@@ -27,6 +27,7 @@
       "package.json"
     ],
     "win": {
+      "signAndEditExecutable": false,
       "target": [
         {
           "target": "portable",
@@ -40,10 +41,13 @@
             "x64"
           ]
         }
-      ],
-      "artifactName": "${productName}_${version}_${arch}_${target}.${ext}"
+      ]
+    },
+    "portable": {
+      "artifactName": "QR-LuckyDraw-Stage-${version}-win-${arch}-portable.${ext}"
     },
     "nsis": {
+      "artifactName": "QR-LuckyDraw-Stage-${version}-win-${arch}-setup.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
