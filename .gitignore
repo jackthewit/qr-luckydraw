@@ -1,0 +1,9 @@
+node_modules
+dist
+release
+data
+.DS_Store
+.vercel
+.env
+.env.*
+*.log

@@ -1,0 +1,623 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-26T22:10:00+09:00",
+  "title": "Design System: QR 럭키드로우 — 리소그래프 페스티벌 스튜디오",
+  "extensions": {
+    "colorMeta": {
+      "paper-cream": {
+        "role": "neutral",
+        "displayName": "크림 페이퍼",
+        "canonical": "#faf6ee",
+        "tonalRamp": [
+          "oklch(24% 0.015 80)",
+          "oklch(36% 0.018 80)",
+          "oklch(50% 0.020 80)",
+          "oklch(64% 0.020 80)",
+          "oklch(76% 0.018 80)",
+          "oklch(86% 0.016 80)",
+          "oklch(94% 0.014 80)",
+          "oklch(97.5% 0.012 82)"
+        ]
+      },
+      "stage-white": {
+        "role": "neutral",
+        "displayName": "순백 무대 캔버스",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(18% 0 0)",
+          "oklch(32% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(62% 0 0)",
+          "oklch(76% 0 0)",
+          "oklch(88% 0 0)",
+          "oklch(95% 0 0)",
+          "oklch(100% 0 0)"
+        ]
+      },
+      "ink-black": {
+        "role": "neutral",
+        "displayName": "리소 먹색",
+        "canonical": "#161514",
+        "tonalRamp": [
+          "oklch(14% 0.004 65)",
+          "oklch(20% 0.004 65)",
+          "oklch(32% 0.005 65)",
+          "oklch(46% 0.005 65)",
+          "oklch(60% 0.005 65)",
+          "oklch(74% 0.004 65)",
+          "oklch(86% 0.004 65)",
+          "oklch(95% 0.003 65)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "회먹 보조 잉크",
+        "canonical": "#4a4845",
+        "tonalRamp": [
+          "oklch(18% 0.006 70)",
+          "oklch(28% 0.007 70)",
+          "oklch(40% 0.008 70)",
+          "oklch(52% 0.008 70)",
+          "oklch(64% 0.007 70)",
+          "oklch(76% 0.006 70)",
+          "oklch(88% 0.005 70)",
+          "oklch(95% 0.004 70)"
+        ]
+      },
+      "hatch-paper": {
+        "role": "neutral",
+        "displayName": "해칭 페이퍼",
+        "canonical": "#f1ece1",
+        "tonalRamp": [
+          "oklch(22% 0.014 82)",
+          "oklch(34% 0.016 82)",
+          "oklch(48% 0.018 82)",
+          "oklch(62% 0.018 82)",
+          "oklch(74% 0.017 82)",
+          "oklch(84% 0.016 82)",
+          "oklch(91% 0.015 82)",
+          "oklch(96% 0.010 82)"
+        ]
+      },
+      "orb-busy-paper": {
+        "role": "neutral",
+        "displayName": "대기 버튼 페이퍼",
+        "canonical": "#f3ede0",
+        "tonalRamp": [
+          "oklch(22% 0.015 84)",
+          "oklch(35% 0.017 84)",
+          "oklch(49% 0.019 84)",
+          "oklch(63% 0.019 84)",
+          "oklch(75% 0.018 84)",
+          "oklch(85% 0.017 84)",
+          "oklch(92% 0.016 84)",
+          "oklch(96% 0.011 84)"
+        ]
+      },
+      "riso-cobalt": {
+        "role": "primary",
+        "displayName": "리소 코발트",
+        "canonical": "#2563eb",
+        "tonalRamp": [
+          "oklch(20% 0.09 262)",
+          "oklch(32% 0.14 262)",
+          "oklch(44% 0.19 262)",
+          "oklch(55% 0.22 262)",
+          "oklch(65% 0.19 262)",
+          "oklch(76% 0.13 262)",
+          "oklch(87% 0.07 262)",
+          "oklch(95% 0.03 262)"
+        ]
+      },
+      "riso-cobalt-hover": {
+        "role": "primary",
+        "displayName": "리소 코발트 딥",
+        "canonical": "#1d4ed8",
+        "tonalRamp": [
+          "oklch(18% 0.09 263)",
+          "oklch(29% 0.15 263)",
+          "oklch(41% 0.20 263)",
+          "oklch(49% 0.22 263)",
+          "oklch(62% 0.18 263)",
+          "oklch(74% 0.12 263)",
+          "oklch(86% 0.06 263)",
+          "oklch(95% 0.025 263)"
+        ]
+      },
+      "riso-vermilion": {
+        "role": "primary",
+        "displayName": "리소 버밀리온",
+        "canonical": "#ea4335",
+        "tonalRamp": [
+          "oklch(20% 0.09 29)",
+          "oklch(32% 0.14 29)",
+          "oklch(46% 0.19 29)",
+          "oklch(60% 0.21 29)",
+          "oklch(70% 0.18 29)",
+          "oklch(80% 0.12 29)",
+          "oklch(89% 0.06 29)",
+          "oklch(96% 0.025 29)"
+        ]
+      },
+      "riso-vermilion-hover": {
+        "role": "primary",
+        "displayName": "리소 버밀리온 딥",
+        "canonical": "#dc2626",
+        "tonalRamp": [
+          "oklch(19% 0.09 28)",
+          "oklch(31% 0.15 28)",
+          "oklch(44% 0.20 28)",
+          "oklch(57% 0.22 28)",
+          "oklch(68% 0.17 28)",
+          "oklch(79% 0.11 28)",
+          "oklch(89% 0.06 28)",
+          "oklch(96% 0.02 28)"
+        ]
+      },
+      "riso-yellow": {
+        "role": "secondary",
+        "displayName": "선샤인 옐로",
+        "canonical": "#facc15",
+        "tonalRamp": [
+          "oklch(22% 0.06 90)",
+          "oklch(36% 0.09 90)",
+          "oklch(50% 0.13 90)",
+          "oklch(65% 0.16 90)",
+          "oklch(76% 0.18 90)",
+          "oklch(85% 0.18 90)",
+          "oklch(92% 0.12 92)",
+          "oklch(97% 0.05 94)"
+        ]
+      },
+      "riso-emerald": {
+        "role": "secondary",
+        "displayName": "리소 에메랄드",
+        "canonical": "#0f9d58",
+        "tonalRamp": [
+          "oklch(20% 0.07 154)",
+          "oklch(31% 0.11 154)",
+          "oklch(44% 0.14 154)",
+          "oklch(58% 0.16 154)",
+          "oklch(69% 0.15 154)",
+          "oklch(79% 0.11 154)",
+          "oklch(89% 0.06 154)",
+          "oklch(96% 0.025 154)"
+        ]
+      },
+      "lantern-terracotta": {
+        "role": "tertiary",
+        "displayName": "한지 테라코타",
+        "canonical": "#9a3412",
+        "tonalRamp": [
+          "oklch(19% 0.07 39)",
+          "oklch(30% 0.11 39)",
+          "oklch(43% 0.14 39)",
+          "oklch(54% 0.15 39)",
+          "oklch(66% 0.13 39)",
+          "oklch(78% 0.09 39)",
+          "oklch(89% 0.05 39)",
+          "oklch(96% 0.02 39)"
+        ]
+      },
+      "admin-bg-canvas": {
+        "role": "neutral",
+        "displayName": "부조정실 딥 버건디 캔버스",
+        "canonical": "#160508",
+        "tonalRamp": [
+          "oklch(13% 0.03 14)",
+          "oklch(20% 0.04 14)",
+          "oklch(30% 0.05 14)",
+          "oklch(42% 0.05 14)",
+          "oklch(56% 0.04 14)",
+          "oklch(70% 0.03 14)",
+          "oklch(84% 0.02 14)",
+          "oklch(94% 0.01 14)"
+        ]
+      },
+      "admin-bg-page": {
+        "role": "neutral",
+        "displayName": "부조정실 페이지 바탕",
+        "canonical": "#11080a",
+        "tonalRamp": [
+          "oklch(12% 0.02 12)",
+          "oklch(19% 0.03 12)",
+          "oklch(29% 0.03 12)",
+          "oklch(42% 0.03 12)",
+          "oklch(56% 0.025 12)",
+          "oklch(70% 0.02 12)",
+          "oklch(84% 0.015 12)",
+          "oklch(94% 0.01 12)"
+        ]
+      },
+      "admin-bg-surface": {
+        "role": "neutral",
+        "displayName": "부조정실 표면",
+        "canonical": "#24090e",
+        "tonalRamp": [
+          "oklch(15% 0.04 15)",
+          "oklch(23% 0.05 15)",
+          "oklch(33% 0.05 15)",
+          "oklch(45% 0.05 15)",
+          "oklch(58% 0.04 15)",
+          "oklch(72% 0.03 15)",
+          "oklch(85% 0.02 15)",
+          "oklch(95% 0.01 15)"
+        ]
+      },
+      "admin-bg-elevated": {
+        "role": "neutral",
+        "displayName": "부조정실 상승 표면",
+        "canonical": "#330e15",
+        "tonalRamp": [
+          "oklch(17% 0.05 15)",
+          "oklch(26% 0.06 15)",
+          "oklch(37% 0.06 15)",
+          "oklch(49% 0.06 15)",
+          "oklch(62% 0.05 15)",
+          "oklch(75% 0.035 15)",
+          "oklch(87% 0.02 15)",
+          "oklch(95% 0.01 15)"
+        ]
+      },
+      "join-bg-canvas": {
+        "role": "neutral",
+        "displayName": "모바일 QR 다크 캔버스",
+        "canonical": "#190509",
+        "tonalRamp": [
+          "oklch(14% 0.035 14)",
+          "oklch(22% 0.045 14)",
+          "oklch(32% 0.05 14)",
+          "oklch(44% 0.05 14)",
+          "oklch(58% 0.04 14)",
+          "oklch(72% 0.03 14)",
+          "oklch(85% 0.02 14)",
+          "oklch(95% 0.01 14)"
+        ]
+      },
+      "admin-ink-primary": {
+        "role": "neutral",
+        "displayName": "다크 스코프 주 잉크",
+        "canonical": "#fff9ed",
+        "tonalRamp": [
+          "oklch(20% 0.015 84)",
+          "oklch(33% 0.018 84)",
+          "oklch(48% 0.020 84)",
+          "oklch(62% 0.020 84)",
+          "oklch(76% 0.019 84)",
+          "oklch(87% 0.018 84)",
+          "oklch(94% 0.016 84)",
+          "oklch(98.5% 0.014 85)"
+        ]
+      },
+      "admin-ink-secondary": {
+        "role": "neutral",
+        "displayName": "다크 스코프 보조 잉크",
+        "canonical": "#f3d9b1",
+        "tonalRamp": [
+          "oklch(22% 0.03 75)",
+          "oklch(35% 0.04 75)",
+          "oklch(49% 0.05 75)",
+          "oklch(63% 0.055 75)",
+          "oklch(75% 0.055 75)",
+          "oklch(85% 0.05 75)",
+          "oklch(92% 0.035 75)",
+          "oklch(97% 0.018 75)"
+        ]
+      },
+      "admin-ink-muted": {
+        "role": "neutral",
+        "displayName": "다크 스코프 음소거 잉크",
+        "canonical": "#ba9672",
+        "tonalRamp": [
+          "oklch(20% 0.035 66)",
+          "oklch(32% 0.045 66)",
+          "oklch(45% 0.055 66)",
+          "oklch(58% 0.06 66)",
+          "oklch(69% 0.058 66)",
+          "oklch(79% 0.048 66)",
+          "oklch(89% 0.03 66)",
+          "oklch(96% 0.015 66)"
+        ]
+      },
+      "admin-accent-gold": {
+        "role": "secondary",
+        "displayName": "부조정실 골드 강조",
+        "canonical": "#f6c453",
+        "tonalRamp": [
+          "oklch(22% 0.055 82)",
+          "oklch(35% 0.085 82)",
+          "oklch(49% 0.115 82)",
+          "oklch(63% 0.135 82)",
+          "oklch(75% 0.145 82)",
+          "oklch(84% 0.14 82)",
+          "oklch(91% 0.095 84)",
+          "oklch(97% 0.04 86)"
+        ]
+      },
+      "admin-accent-crimson": {
+        "role": "primary",
+        "displayName": "부조정실 크림슨 경고",
+        "canonical": "#dc2626",
+        "tonalRamp": [
+          "oklch(19% 0.09 28)",
+          "oklch(31% 0.15 28)",
+          "oklch(44% 0.20 28)",
+          "oklch(57% 0.22 28)",
+          "oklch(68% 0.17 28)",
+          "oklch(79% 0.11 28)",
+          "oklch(89% 0.06 28)",
+          "oklch(96% 0.02 28)"
+        ]
+      },
+      "admin-accent-pine": {
+        "role": "secondary",
+        "displayName": "부조정실 파인 활성",
+        "canonical": "#15803d",
+        "tonalRamp": [
+          "oklch(18% 0.06 150)",
+          "oklch(28% 0.095 150)",
+          "oklch(40% 0.125 150)",
+          "oklch(52% 0.145 150)",
+          "oklch(64% 0.135 150)",
+          "oklch(76% 0.10 150)",
+          "oklch(88% 0.055 150)",
+          "oklch(96% 0.02 150)"
+        ]
+      },
+      "join-ticket-paper": {
+        "role": "neutral",
+        "displayName": "모바일 추첨권 면지",
+        "canonical": "#fffaf0",
+        "tonalRamp": [
+          "oklch(22% 0.012 85)",
+          "oklch(35% 0.015 85)",
+          "oklch(49% 0.016 85)",
+          "oklch(63% 0.016 85)",
+          "oklch(76% 0.015 85)",
+          "oklch(87% 0.014 85)",
+          "oklch(94% 0.013 85)",
+          "oklch(98.5% 0.012 86)"
+        ]
+      },
+      "join-ticket-ink": {
+        "role": "neutral",
+        "displayName": "모바일 추첨권 잉크",
+        "canonical": "#1b140e",
+        "tonalRamp": [
+          "oklch(15% 0.015 55)",
+          "oklch(23% 0.018 55)",
+          "oklch(35% 0.02 55)",
+          "oklch(48% 0.02 55)",
+          "oklch(62% 0.018 55)",
+          "oklch(75% 0.015 55)",
+          "oklch(87% 0.01 55)",
+          "oklch(95% 0.006 55)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display (Do Hyeon + Bricolage Grotesque)",
+        "purpose": "상단 행사 타이틀(h1)과 우측 원형 물리 버튼 핵심 라벨(시작/다음) 전용."
+      },
+      "headline": {
+        "displayName": "Headline (Pretendard Black)",
+        "purpose": "당첨 축하 포스터 모달 성명·경품명, 슬롯 1릴 성명, 레이스 카운트다운."
+      },
+      "title": {
+        "displayName": "Title (Pretendard Black)",
+        "purpose": "상단 먹색 경품/자유 추첨 명판, 당첨자 소속, 고밀도 스포트라이트 배너."
+      },
+      "body": {
+        "displayName": "Body (Pretendard Bold)",
+        "purpose": "중계 상태 배너, 하단 순번 진행 칩, 안내 문구 및 운영 콘솔 본문."
+      },
+      "label": {
+        "displayName": "Label (Pretendard Black)",
+        "purpose": "모드명, 전체 참가 가능 인원, 순번 스탬프, 고밀도 보드 이름표."
+      }
+    },
+    "shadows": [
+      {
+        "name": "stage-frame-cobalt",
+        "value": "10px 10px 0 #2563eb",
+        "purpose": "기본 모드 메인 리소그래프 무대 프레임(.stage-riso-frame)."
+      },
+      {
+        "name": "stage-frame-full-ink",
+        "value": "8px 8px 0 #161514",
+        "purpose": "F키 전체화면 몰입 모드 무대 프레임(.stage-riso-frame-full)."
+      },
+      {
+        "name": "orb-housing-vermilion",
+        "value": "7px 8px 0 #ea4335",
+        "purpose": "우측 원형 물리 버튼 외곽 하우징(.stage-riso-orb-housing)."
+      },
+      {
+        "name": "orb-plunger-ink",
+        "value": "0 4px 0 #161514",
+        "purpose": "원형 물리 버튼 돔 입체 림(눌림 시 0 1px 0 #161514)."
+      },
+      {
+        "name": "riso-double-vermilion",
+        "value": "6px 6px 0 #ea4335, 10px 10px 0 #161514",
+        "purpose": "당첨 상태 카드·선물상자·슬롯 캐비닛 이중 리소 오프셋."
+      },
+      {
+        "name": "riso-double-yellow",
+        "value": "6px 6px 0 #facc15, 10px 10px 0 #161514",
+        "purpose": "차징 및 하이라이트 요소 이중 오프셋(.stage-riso-shadow-yellow)."
+      },
+      {
+        "name": "celebration-poster",
+        "value": "14px 14px 0 #ea4335",
+        "purpose": "당첨 축하 포스터 모달 프레임."
+      },
+      {
+        "name": "card-ink-sm",
+        "value": "5px 5px 0 #161514",
+        "purpose": "일반 리소 카드·배지·토스트(.stage-riso-shadow-ink)."
+      },
+      {
+        "name": "admin-panel-depth",
+        "value": "0 24px 56px -14px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 245, 214, 0.14)",
+        "purpose": "/admin·/join 다크 스코프 카드 및 패널(.stage-panel-depth)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "무대 등장, 게임 전환, 원형 버튼 플런저 타격 및 충격파 기본 곡선."
+      },
+      {
+        "name": "game-crossfade",
+        "value": "260ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "8종 게임 전환 크로스 페이드(.stage-game-transition)."
+      },
+      {
+        "name": "orb-plunger-strike",
+        "value": "520ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "클릭·스페이스바·원격 시작 시 원형 버튼 플런저 눌림·반동."
+      },
+      {
+        "name": "impact-shake",
+        "value": "520ms cubic-bezier(0.36, 0.07, 0.19, 0.97)",
+        "purpose": "당첨 확정 순간 무대 타격 카메라 진동(.animate-impact-shake)."
+      },
+      {
+        "name": "tempo-solo",
+        "value": "scale 1.0 (fast 28 / slow 12 / fake 2 / charge 920ms / hold 2050ms)",
+        "purpose": "1명 단독 집중 추첨 템포 프로필."
+      },
+      {
+        "name": "tempo-relay",
+        "value": "scale 0.72 (fast 20 / slow 8 / fake 1 / charge 650ms / hold 1600ms)",
+        "purpose": "2~5명 소규모 릴레이 추첨 템포 프로필."
+      },
+      {
+        "name": "tempo-rally",
+        "value": "scale 0.46 (fast 13 / slow 5 / fake 0 / charge 420ms / hold 1300ms)",
+        "purpose": "6명 이상 다수 스피디 랠리 추첨 템포 프로필."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "2xl", "value": "1536px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "원형 리소 물리 시작 버튼",
+      "kind": "button",
+      "refersTo": "stage-orb-start",
+      "description": "무대 우측 15.5vw 여백 정중앙에 도킹되어 내빈·진행자가 직접 누르는 1/5 크기 코발트 물리 버튼.",
+      "html": "<div class=\"ds-orb-wrap\"><span class=\"ds-orb-badge\">1 / 3</span><button type=\"button\" class=\"ds-orb-housing\"><span class=\"ds-orb-dome-start\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"#facc15\" stroke=\"#facc15\" stroke-width=\"2\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polygon points=\"6 3 20 12 6 21 6 3\"/></svg><span class=\"ds-orb-text\">시작</span></span></button></div>",
+      "css": ".ds-orb-wrap { display: inline-flex; flex-direction: column; align-items: center; gap: 12px; font-family: \"Pretendard Variable\", Pretendard, sans-serif; } .ds-orb-badge { padding: 4px 12px; background: #161514; color: #facc15; border: 2px solid #161514; box-shadow: 3px 3px 0 #ea4335; font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums; } .ds-orb-housing { width: 112px; height: 112px; padding: 8px; border-radius: 9999px; background: #faf6ee; border: 3.5px solid #161514; box-shadow: 7px 8px 0 #ea4335; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; } .ds-orb-housing:focus-visible { outline: 3px solid #2563eb; outline-offset: 4px; } .ds-orb-dome-start { width: 100%; height: 100%; border-radius: 9999px; background: #2563eb; color: #ffffff; border: 3px solid #161514; box-shadow: 0 4px 0 #161514; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; transition: transform 130ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 130ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease; } .ds-orb-text { font-family: \"Do Hyeon\", \"Bricolage Grotesque\", Pretendard, sans-serif; font-size: 24px; line-height: 1; letter-spacing: -0.01em; } .ds-orb-housing:hover .ds-orb-dome-start { transform: translateY(-2px); background: #1d4ed8; } .ds-orb-housing:active .ds-orb-dome-start { transform: translateY(4px) scale(0.94); box-shadow: 0 1px 0 #161514; }"
+    },
+    {
+      "name": "원형 리소 물리 정지 버튼",
+      "kind": "button",
+      "refersTo": "stage-orb-stop",
+      "description": "럭키 777 슬롯 회전 중 즉시 브레이크를 거는 버밀리온 원형 정지 버튼.",
+      "html": "<button type=\"button\" class=\"ds-orb-stop-housing\"><span class=\"ds-orb-dome-stop\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"#ffffff\" aria-hidden=\"true\"><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/></svg><span class=\"ds-orb-stop-label\">정지</span></span></button>",
+      "css": ".ds-orb-stop-housing { width: 112px; height: 112px; padding: 8px; border-radius: 9999px; background: #faf6ee; border: 3.5px solid #161514; box-shadow: 7px 8px 0 #ea4335; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; } .ds-orb-stop-housing:focus-visible { outline: 3px solid #2563eb; outline-offset: 4px; } .ds-orb-dome-stop { width: 100%; height: 100%; border-radius: 9999px; background: #ea4335; color: #ffffff; border: 3px solid #161514; box-shadow: 0 4px 0 #161514; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-family: \"Pretendard Variable\", Pretendard, sans-serif; transition: transform 130ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 130ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease; } .ds-orb-stop-label { font-size: 18px; font-weight: 900; line-height: 1; } .ds-orb-stop-housing:hover .ds-orb-dome-stop { transform: translateY(-2px); background: #dc2626; } .ds-orb-stop-housing:active .ds-orb-dome-stop { transform: translateY(4px) scale(0.94); box-shadow: 0 1px 0 #161514; }"
+    },
+    {
+      "name": "상단 먹색 경품·자유 추첨 명판",
+      "kind": "custom",
+      "refersTo": "prize-plate",
+      "description": "경품 유무에 따라 등수·경품명 또는 자유 추첨 타이틀과 선발 인원, 스피디 템포 배지를 표시하는 고대비 명판.",
+      "html": "<div class=\"ds-prize-plate\"><span class=\"ds-prize-rank\">1등</span><span class=\"ds-prize-name\">맥북 프로 14인치</span><span class=\"ds-prize-count\">3명 선발</span></div>",
+      "css": ".ds-prize-plate { display: inline-flex; align-items: center; gap: 10px; background: #161514; color: #ffffff; padding: 10px 20px; border: 2px solid #161514; box-shadow: 4px 4px 0 #facc15; font-family: \"Pretendard Variable\", Pretendard, sans-serif; } .ds-prize-rank { padding: 2px 8px; background: #ea4335; color: #ffffff; font-size: 14px; font-weight: 900; } .ds-prize-name { font-size: 20px; font-weight: 900; letter-spacing: -0.02em; } .ds-prize-count { padding: 2px 10px; background: #facc15; color: #161514; font-size: 14px; font-weight: 900; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "하단 순번 진행 칩 바",
+      "kind": "chip",
+      "refersTo": "progress-chip-ready",
+      "description": "다수 인원 수동 추첨 시 완료(에메랄드)·준비(옐로)·대기(크림) 상태를 표시하는 직각 인쇄 칩.",
+      "html": "<div class=\"ds-chip-row\"><span class=\"ds-chip ds-chip-done\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#facc15\" stroke-width=\"2.6\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/></svg>1. 김민지</span><span class=\"ds-chip ds-chip-ready\">2번째 준비</span><span class=\"ds-chip ds-chip-wait\">3번째 대기</span></div>",
+      "css": ".ds-chip-row { display: inline-flex; flex-wrap: wrap; gap: 8px; font-family: \"Pretendard Variable\", Pretendard, sans-serif; } .ds-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 2px solid #161514; font-size: 14px; font-weight: 900; font-variant-numeric: tabular-nums; } .ds-chip-done { background: #0f9d58; color: #ffffff; box-shadow: 2px 2px 0 #161514; } .ds-chip-ready { background: #facc15; color: #161514; box-shadow: 2px 2px 0 #ea4335; } .ds-chip-wait { background: #faf6ee; color: #3b3834; }"
+    },
+    {
+      "name": "리소그래프 무대 프레임 및 해칭 상태 타일",
+      "kind": "card",
+      "refersTo": "stage-frame",
+      "description": "순백 캔버스와 4px 먹색 테두리, 코발트 오프셋을 갖춘 무대 쉘과 프로젝터용 기당첨 사선 해칭 타일 예시.",
+      "html": "<div class=\"ds-stage-frame\"><div class=\"ds-tile ds-tile-active\">김서연<span class=\"ds-tile-org\">디자인팀</span></div><div class=\"ds-tile ds-tile-done\">박도윤<span class=\"ds-tile-org\">완료</span></div></div>",
+      "css": ".ds-stage-frame { display: grid; grid-template-columns: repeat(2, minmax(120px, 1fr)); gap: 14px; background: #ffffff; border: 4px solid #161514; box-shadow: 10px 10px 0 #2563eb; padding: 24px; font-family: \"Pretendard Variable\", Pretendard, sans-serif; } .ds-tile { padding: 14px 10px; text-align: center; font-size: 16px; font-weight: 900; display: flex; flex-direction: column; gap: 4px; } .ds-tile-active { background: #facc15; color: #161514; border: 2px solid #161514; box-shadow: 5px 5px 0 #ea4335, 8px 8px 0 #161514; } .ds-tile-done { background-color: #f1ece1; background-image: repeating-linear-gradient(-45deg, rgba(22, 21, 20, 0.08) 0 4px, transparent 4px 10px); border: 2px dashed rgba(22, 21, 20, 0.75); color: #2d2a27; text-decoration: line-through; text-decoration-color: #ea4335; text-decoration-thickness: 2px; } .ds-tile-org { font-size: 11px; font-weight: 800; color: #4a4641; text-decoration: none; }"
+    },
+    {
+      "name": "당첨 축하 포스터 카드",
+      "kind": "card",
+      "refersTo": "winner-poster-card",
+      "description": "전원 선발 완료 시 대형 포스터 모달에 노출되는 원거리 고대비 당첨자 성명·소속 카드.",
+      "html": "<div class=\"ds-winner-card\"><span class=\"ds-winner-tag\">01</span><div class=\"ds-winner-name\">이준호</div><div class=\"ds-winner-org\">프로덕트 전략실</div></div>",
+      "css": ".ds-winner-card { background: #ffffff; border: 4px solid #161514; box-shadow: 7px 7px 0 #ea4335, 10px 10px 0 #161514; padding: 28px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; font-family: \"Pretendard Variable\", Pretendard, sans-serif; } .ds-winner-tag { padding: 2px 12px; background: #ea4335; color: #ffffff; border: 2px solid #161514; font-size: 12px; font-weight: 900; font-variant-numeric: tabular-nums; } .ds-winner-name { font-size: 42px; font-weight: 900; letter-spacing: -0.025em; color: #161514; line-height: 1.15; } .ds-winner-org { font-size: 20px; font-weight: 800; color: #2563eb; }"
+    },
+    {
+      "name": "모바일 QR 실물 추첨권 카드 (/join 병합 유지)",
+      "kind": "card",
+      "refersTo": "join-ticket-card",
+      "description": "다크 스코프의 /join 모바일 응모 완료 후 발급되는 면지 질감 실물 추첨권.",
+      "html": "<div class=\"ds-ticket-card\"><div class=\"ds-ticket-ribbon\"></div><div class=\"ds-ticket-body\"><span class=\"ds-ticket-pill\">럭키드로우 응모 완료</span><div class=\"ds-ticket-name\">정하늘</div><div class=\"ds-ticket-org\">브랜드마케팅팀</div></div></div>",
+      "css": ".ds-ticket-card { width: 280px; border-radius: 24px; overflow: hidden; background: #fffaf0; color: #1b140e; border: 3px solid #f6c453; box-shadow: 0 24px 54px -14px rgba(0, 0, 0, 0.72); font-family: \"Pretendard Variable\", Pretendard, sans-serif; } .ds-ticket-ribbon { height: 10px; background: repeating-linear-gradient(-45deg, #b91c1c, #b91c1c 12px, #f6c453 12px, #f6c453 24px, #14532d 24px, #14532d 36px, #fff8eb 36px, #fff8eb 48px); } .ds-ticket-body { padding: 26px 22px; text-align: center; } .ds-ticket-pill { display: inline-block; padding: 4px 14px; border-radius: 9999px; background: #15803d; color: #ffffff; font-size: 12px; font-weight: 900; margin-bottom: 14px; } .ds-ticket-name { font-size: 28px; font-weight: 900; letter-spacing: -0.02em; color: #1b140e; } .ds-ticket-org { font-size: 15px; font-weight: 700; color: #6b4c2a; margin-top: 4px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "리소그래프 페스티벌 스튜디오",
+    "overview": "이 디자인 시스템은 실내 조명이 켜진 강당 프로젝터와 대형 LED 전광판 모두에서 원거리 판독성을 잃지 않는 현장 송출 무대(/draw)를 중심에 두고, 기존 다크 스코프의 부조정실(/admin)과 모바일 QR 응모 화면(/join)을 격리·병합하여 운영한다. 주 무대인 /draw는 크림 페이퍼 지면 위에 굵은 먹색 윤곽선과 4원색 리소그래프 잉크를 눌러 찍은 인쇄 스튜디오 감성을 바탕으로, 사계절 어떤 기업·단체 행사에서도 명쾌하고 축제적인 에너지를 전달한다.\n\n무대 바깥 쉘(프레임·상단 4색 등록 바·우측 1/5 원형 물리 버튼·하단 진행 칩·당첨 포스터 모달)은 일관된 리소그래프 규격으로 통합하되, 8종 추첨 게임 내부는 단일 카드 스타일에 가두지 않고 각 기구의 물리적 개성과 색채를 자유분방하게 펼친다. 반대로 부조정실(/admin)과 모바일 참여 화면(/join)은 기존 버건디 다크 캔버스와 면지 실물 추첨권 체계를 현행 그대로 유지하여 무대 송출용 밝은 스코프(.stage-riso-*)와 절대 섞이지 않도록 분리한다.",
+    "keyCharacteristics": [
+      "밝은 크림 페이퍼 바탕과 순백 무대 캔버스 위의 먹색 초고대비 프로젝터 판독성",
+      "4원색 리소 잉크(코발트·버밀리온·옐로·에메랄드)와 판 어긋남 오프셋 그림자",
+      "좌측 80% 직각 무대 프레임과 우측 15.5vw 정중앙 1/5 원형 물리 시작 버튼의 비대칭 도킹",
+      "통합 쉘 안에서 각기 다른 실루엣과 기구 연출을 펼치는 8종 자유 조형 추첨 게임",
+      "100명 이상 자동 밀도 조절 및 추첨 인원수별 3단계 템포(solo / relay / rally) 최적화",
+      "/draw 라이트 스코프와 /admin·/join 다크 스코프의 엄격한 병합 분리"
+    ],
+    "rules": [
+      {
+        "name": "The Projector-First Ink Rule",
+        "body": "/draw 무대에서는 흐린 반투명(opacity 저하)이나 옅은 회색으로 비활성·기당첨 상태를 숨기지 않는다. 반드시 사선 해칭(.riso-hatch-done), 점선 먹색 테두리, 버밀리온 취소선 등 프로젝터에서 4.5:1 이상 판독되는 인쇄 표식으로 상태를 구분한다.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dual-Scope Isolation Rule",
+        "body": "/draw의 밝은 리소그래프 스타일은 .stage-riso-page 하위 스코프로만 격리하며, :root의 다크 부조정실·모바일 토큰을 덮어쓰지 않는다.",
+        "section": "colors"
+      },
+      {
+        "name": "The Keep-All & Tabular Lock Rule",
+        "body": "전역 word-break: keep-all과 overflow-wrap: break-word로 한국어 어절이 쪼개지지 않게 보호하고, 순번·인원수·타이머 등 변하는 숫자는 예외 없이 tabular-nums로 폭 흔들림을 차단한다.",
+        "section": "typography"
+      },
+      {
+        "name": "The Misregistered Print Depth Rule",
+        "body": "/draw의 모든 깊이 표현은 블러 없는 원색·먹색 오프셋 그림자와 2px~4px 솔리드 먹색 윤곽선으로 해결한다. 광택 그라데이션이나 반투명 글래스모피즘으로 입체감을 흉내 내지 않는다.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Unified Shell, Free-Form Games Rule",
+        "body": "무대 프레임·헤더·우측 버튼·축하 모달의 리소그래프 규격은 일관되게 지키되, 8종 게임 내부의 실루엣·기구·보조 팔레트는 획일화하지 않고 각 게임 고유의 놀이 문법을 따른다.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do /draw 무대 쉘과 공통 컴포넌트에는 크림 페이퍼(#faf6ee), 순백(#ffffff), 먹색 윤곽(#161514), 4원색 리소 잉크, 블러 없는 하드 오프셋 그림자를 사용한다.",
+      "Do 기당첨·비활성 항목에는 투명도 흐림 대신 .riso-hatch-done 사선 해칭과 점선 테두리·취소선으로 프로젝터 가독성을 확보한다.",
+      "Do 8종 게임 모두 전체 참가 가능 인원(candidates) 전원을 공정 대상으로 삼아 1명씩 수동 선발하고, getDrawTempoProfile(drawCount) 템포를 반영한다.",
+      "Do 모든 인원수·순번·집계 수치에 tabular-nums를 적용하고 한국어 텍스트에는 word-break: keep-all을 유지한다.",
+      "Do /draw 무대 변경 시 .stage-riso-* 스코프 안에서 작업해 /admin·/join 다크 스코프에 영향을 주지 않는다."
+    ],
+    "donts": [
+      "Don't /draw 송출 화면에 관리자 버튼, 이동 링크, 5자리 내부 일련번호, 브라우저 스크롤바 막대를 노출하지 않는다.",
+      "Don't 8종 게임 내부의 실루엣과 기구 연출을 단일 사각 카드 디자인으로 획일화하지 않는다.",
+      "Don't /draw 무대에 어두운 배경, 저대비 반투명 글래스모피즘, 보라색 AI 그라데이션, 가짜 메탈릭 광택을 도입하지 않는다.",
+      "Don't Three.js 등 무거운 3D 엔진을 도입해 프로젝터·LED 송출 환경의 60fps 성능을 해치지 않는다.",
+      "Don't /draw의 밝은 토큰을 :root 전역으로 덮어써 현행 유지 대상인 /admin과 /join 화면의 대비를 깨뜨리지 않는다."
+    ]
+  }
+}

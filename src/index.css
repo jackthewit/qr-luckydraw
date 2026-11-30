@@ -1,0 +1,834 @@
+@import "tailwindcss";
+@import "@fontsource/do-hyeon";
+@import "@fontsource/bricolage-grotesque/700.css";
+@import "@fontsource/bricolage-grotesque/800.css";
+
+:root {
+  --bg-canvas: #160508;
+  --bg-surface: #24090e;
+  --bg-elevated: #330e15;
+  --ink-primary: #fff9ed;
+  --ink-secondary: #f3d9b1;
+  --ink-muted: #ba9672;
+  --accent-gold: #f6c453;
+  --accent-gold-deep: #b87d14;
+  --accent-crimson: #dc2626;
+  --accent-pine: #15803d;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family:
+      "Pretendard Variable",
+      Pretendard,
+      -apple-system,
+      BlinkMacSystemFont,
+      system-ui,
+      "Apple SD Gothic Neo",
+      "Noto Sans KR",
+      "Malgun Gothic",
+      sans-serif;
+    caret-color: var(--accent-gold);
+    text-underline-offset: 3px;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  button,
+  span,
+  div {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    letter-spacing: -0.025em;
+  }
+
+  ::selection {
+    background-color: var(--accent-gold);
+    color: #1c080b;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-gold);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes stageReveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-stage-in {
+  animation: stageReveal 420ms var(--ease-out-expo) both;
+}
+
+/* 게임 모드 변경 시 부드러운 크로스 페이드 전환 */
+.stage-game-transition {
+  transition:
+    opacity 260ms var(--ease-out-expo),
+    transform 260ms var(--ease-out-expo),
+    filter 260ms var(--ease-out-expo);
+  will-change: opacity, transform;
+}
+
+.stage-game-fade-out {
+  opacity: 0;
+  transform: scale(0.985) translateY(6px);
+  filter: blur(3px);
+  pointer-events: none;
+}
+
+.stage-game-fade-in {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  filter: blur(0);
+}
+
+/* 당첨 순간 묵직한 타격 카메라 진동 */
+@keyframes impactShake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  15% {
+    transform: translate3d(-7px, 4px, 0) rotate(-0.6deg);
+  }
+  30% {
+    transform: translate3d(7px, -5px, 0) rotate(0.6deg);
+  }
+  45% {
+    transform: translate3d(-5px, -3px, 0);
+  }
+  60% {
+    transform: translate3d(5px, 3px, 0);
+  }
+  75% {
+    transform: translate3d(-2px, 1px, 0);
+  }
+}
+
+.animate-impact-shake {
+  animation: impactShake 520ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* 캡슐·카드가 열리기 직전 에너지를 머금고 떨리는 서스펜스 모션 */
+@keyframes suspenseWobble {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1.04);
+  }
+  20% {
+    transform: rotate(-6deg) scale(1.07);
+  }
+  40% {
+    transform: rotate(6deg) scale(1.09);
+  }
+  60% {
+    transform: rotate(-8deg) scale(1.1);
+  }
+  80% {
+    transform: rotate(8deg) scale(1.12);
+  }
+}
+
+.animate-suspense-wobble {
+  animation: suspenseWobble 360ms infinite ease-in-out;
+}
+
+/* 배경 황금 태양광선 회전 */
+@keyframes sunburstRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sunburst-rays {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(246, 196, 83, 0.2) 0deg 10deg,
+    transparent 10deg 20deg
+  );
+  border-radius: 9999px;
+  -webkit-mask-image: radial-gradient(circle, #000 16%, transparent 64%);
+  mask-image: radial-gradient(circle, #000 16%, transparent 64%);
+  animation: sunburstRotate 28s linear infinite;
+}
+
+/* 회전 없이 상자·등불·카드를 고급스럽게 감싸는 방사형 황금 후광 */
+@keyframes goldenAuraPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+.winner-golden-aura {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(254, 240, 138, 0.78) 0%,
+    rgba(246, 196, 83, 0.42) 48%,
+    transparent 74%
+  );
+  filter: blur(8px);
+  animation: goldenAuraPulse 1.4s infinite ease-in-out;
+}
+
+/* 초대형 아케이드 버튼 광택 스윕 */
+@keyframes buttonShimmer {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  45%,
+  100% {
+    transform: translateX(240%) skewX(-22deg);
+  }
+}
+
+.arcade-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.58),
+    transparent
+  );
+  animation: buttonShimmer 3s infinite ease-in-out;
+  pointer-events: none;
+}
+
+/* 아케이드 3D 입체 버튼 */
+.arcade-gold-btn {
+  background: linear-gradient(180deg, #ffe89e 0%, #f6c453 48%, #d99316 100%);
+  color: #230903;
+  border: 2px solid #fff3c4;
+  box-shadow:
+    0 8px 0 #8a5205,
+    0 18px 38px -6px rgba(0, 0, 0, 0.72),
+    inset 0 2px 2px rgba(255, 255, 255, 0.75);
+  transition: transform 110ms ease, box-shadow 110ms ease, filter 150ms ease;
+}
+
+.arcade-gold-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-2px);
+  box-shadow:
+    0 10px 0 #8a5205,
+    0 24px 44px -6px rgba(0, 0, 0, 0.78),
+    inset 0 2px 3px rgba(255, 255, 255, 0.85);
+}
+
+.arcade-gold-btn:active:not(:disabled) {
+  transform: translateY(5px);
+  box-shadow:
+    0 3px 0 #8a5205,
+    0 10px 20px -6px rgba(0, 0, 0, 0.7);
+}
+
+.arcade-stop-btn {
+  background: linear-gradient(180deg, #ff7866 0%, #e11d48 50%, #9f1239 100%);
+  color: #ffffff;
+  border: 2px solid #fecdd3;
+  box-shadow:
+    0 8px 0 #6b0822,
+    0 18px 38px -6px rgba(0, 0, 0, 0.72),
+    inset 0 2px 2px rgba(255, 255, 255, 0.5);
+  transition: transform 110ms ease, box-shadow 110ms ease, filter 150ms ease;
+}
+
+.arcade-stop-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-2px);
+}
+
+.arcade-stop-btn:active:not(:disabled) {
+  transform: translateY(5px);
+  box-shadow:
+    0 3px 0 #6b0822,
+    0 10px 20px -6px rgba(0, 0, 0, 0.7);
+}
+
+/* 현장 LED 송출용 1/5 컴팩트 원형 크리스탈 아케이드 쇼 버튼 */
+.stage-orb-housing {
+  background: radial-gradient(circle at 30% 25%, #6b3e08 0%, #2a1205 62%, #140507 100%);
+  border: 3px solid #f6c453;
+  box-shadow:
+    0 14px 32px -6px rgba(0, 0, 0, 0.82),
+    inset 0 2px 6px rgba(255, 244, 196, 0.45),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.85);
+}
+
+.stage-orb-dome-gold {
+  background: radial-gradient(
+    circle at 35% 24%,
+    #fffdf2 0%,
+    #fde68a 22%,
+    #f6c453 54%,
+    #d97706 84%,
+    #92400e 100%
+  );
+  color: #260904;
+  border: 2px solid #fffbeb;
+  box-shadow:
+    0 6px 0 #78350f,
+    0 10px 20px rgba(0, 0, 0, 0.65),
+    inset 0 3px 6px rgba(255, 255, 255, 0.9);
+  transition:
+    transform 130ms var(--ease-out-expo),
+    box-shadow 130ms var(--ease-out-expo),
+    filter 150ms ease;
+}
+
+.stage-orb-dome-ruby {
+  background: radial-gradient(
+    circle at 35% 24%,
+    #ffe4e6 0%,
+    #fb7185 20%,
+    #e11d48 56%,
+    #9f1239 86%,
+    #4c0519 100%
+  );
+  color: #fff9ed;
+  border: 2px solid #fecdd3;
+  box-shadow:
+    0 6px 0 #4c0519,
+    0 10px 20px rgba(0, 0, 0, 0.65),
+    inset 0 3px 6px rgba(255, 255, 255, 0.68);
+  transition:
+    transform 130ms var(--ease-out-expo),
+    box-shadow 130ms var(--ease-out-expo),
+    filter 150ms ease;
+}
+
+.stage-orb-dome-busy {
+  background: radial-gradient(
+    circle at 35% 28%,
+    #4a121f 0%,
+    #29070f 65%,
+    #140206 100%
+  );
+  color: #fde68a;
+  border: 2px solid rgba(246, 196, 83, 0.65);
+  box-shadow:
+    0 3px 0 #1c0509,
+    inset 0 2px 8px rgba(246, 196, 83, 0.25);
+}
+
+/* 호버 시 바깥 버튼 타겟은 고정하고 내부 돔만 살짝 부상 (포인터 가장자리 떨림 방지) */
+.stage-orb-btn:hover:not(:disabled) .stage-orb-dome-gold,
+.stage-orb-btn:hover:not(:disabled) .stage-orb-dome-ruby {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+
+.stage-orb-btn:active:not(:disabled) .stage-orb-dome-gold,
+.stage-orb-btn:active:not(:disabled) .stage-orb-dome-ruby {
+  transform: translateY(5px) scale(0.93);
+  box-shadow:
+    0 1px 0 #451a03,
+    0 4px 10px rgba(0, 0, 0, 0.65);
+}
+
+/* 클릭·스페이스바·원격 시작 발동 시 묵직하게 움푹 들어갔다 튀어 오르는 플런저 타격 모션 */
+@keyframes orbPlungerStrike {
+  0% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+  22% {
+    transform: translateY(7px) scale(0.86);
+    filter: brightness(1.75);
+  }
+  58% {
+    transform: translateY(-3px) scale(1.05);
+    filter: brightness(1.22);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-orb-strike {
+  animation: orbPlungerStrike 520ms var(--ease-out-expo) both;
+}
+
+/* 눌리는 순간 퍼져 나가는 다중 빛 충격파 링 */
+@keyframes orbShockwaveExpand {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.72);
+  }
+  70% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(3.35);
+  }
+}
+
+.animate-orb-wave-1 {
+  animation: orbShockwaveExpand 680ms var(--ease-out-expo) forwards;
+}
+
+.animate-orb-wave-2 {
+  animation: orbShockwaveExpand 760ms 95ms var(--ease-out-expo) forwards;
+}
+
+/* 눌리는 찰나 중심에서 터지는 백색·황금 코어 섬광 */
+@keyframes orbCoreFlash {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.6);
+  }
+  35% {
+    opacity: 0.85;
+    transform: scale(1.55);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+
+.animate-orb-flash {
+  animation: orbCoreFlash 480ms var(--ease-out-expo) forwards;
+}
+
+/* 16방향 방사형 스파크 광선 폭발 */
+@keyframes orbSparkBurst {
+  0% {
+    opacity: 1;
+    transform: rotate(0deg) scale(0.55);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(18deg) scale(2.65);
+  }
+}
+
+.animate-orb-sparks {
+  animation: orbSparkBurst 660ms var(--ease-out-expo) forwards;
+}
+
+/* 대기 중 은은하게 숨 쉬는 황금 오라 링 */
+@keyframes orbIdleHalo {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.09);
+  }
+}
+
+.animate-orb-halo {
+  animation: orbIdleHalo 2.4s infinite ease-in-out;
+}
+
+/* 선물상자 서바이벌용 영롱한 별빛 반짝임 (어색한 회전 없이 순수 밝기·크기 호흡) */
+@keyframes twinkleStarGlow {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.72);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+.animate-twinkle-star {
+  animation: twinkleStarGlow 680ms infinite ease-in-out;
+}
+
+@keyframes lanternSmokeRise {
+  0% {
+    opacity: 0.75;
+    transform: translateY(0) scale(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(1.45);
+  }
+}
+
+.animate-lantern-smoke {
+  animation: lanternSmokeRise 520ms ease-out forwards;
+}
+
+/* 상자 차징 시 급격히 떨리며 빛나는 클라이맥스 진동 */
+@keyframes boxChargeTremble {
+  0%,
+  100% {
+    transform: translate3d(0, -3px, 0) scale(1.09);
+  }
+  25% {
+    transform: translate3d(-4px, -5px, 0) rotate(-3deg) scale(1.11);
+  }
+  50% {
+    transform: translate3d(4px, -2px, 0) rotate(3deg) scale(1.12);
+  }
+  75% {
+    transform: translate3d(-3px, -4px, 0) rotate(-2deg) scale(1.11);
+  }
+}
+
+.animate-box-charge {
+  animation: boxChargeTremble 150ms infinite linear;
+}
+
+/* 리얼 슬롯머신 메탈릭 크롬 & 원통형 드럼 음영 */
+.slot-cabinet-shell {
+  background: linear-gradient(180deg, #5c0a16 0%, #2d050b 55%, #160205 100%);
+  border: 5px solid #f6c453;
+  box-shadow:
+    0 30px 70px -12px rgba(0, 0, 0, 0.85),
+    inset 0 2px 12px rgba(255, 232, 158, 0.35),
+    0 0 0 3px #78350f;
+}
+
+.slot-drum-window {
+  background: linear-gradient(
+    180deg,
+    #cfc6b8 0%,
+    #fffdf9 18%,
+    #ffffff 50%,
+    #fffdf9 82%,
+    #bfb5a4 100%
+  );
+  box-shadow:
+    inset 0 18px 22px -10px rgba(0, 0, 0, 0.65),
+    inset 0 -18px 22px -10px rgba(0, 0, 0, 0.65),
+    0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+/* 마키 전구 교차 점멸 */
+@keyframes bulbTwinkleA {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.38;
+    transform: scale(0.84);
+  }
+}
+
+@keyframes bulbTwinkleB {
+  0%,
+  100% {
+    opacity: 0.38;
+    transform: scale(0.84);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.bulb-a {
+  animation: bulbTwinkleA 1.1s infinite ease-in-out;
+}
+
+.bulb-b {
+  animation: bulbTwinkleB 1.1s infinite ease-in-out;
+}
+
+.festive-ribbon-bar {
+  background: repeating-linear-gradient(
+    -45deg,
+    #b91c1c,
+    #b91c1c 12px,
+    #f6c453 12px,
+    #f6c453 24px,
+    #14532d 24px,
+    #14532d 36px,
+    #fff8eb 36px,
+    #fff8eb 48px
+  );
+}
+
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+.stage-panel-depth {
+  box-shadow:
+    0 24px 56px -14px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 245, 214, 0.14);
+}
+
+.stage-card-depth {
+  box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.52);
+}
+
+.ticket-paper-surface {
+  background-color: #fffaf0;
+  color: #1b140e;
+  box-shadow: 0 24px 54px -14px rgba(0, 0, 0, 0.72);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.25);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(246, 196, 83, 0.32);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(246, 196, 83, 0.58);
+}
+
+/* 리소그래프 페스티벌 스튜디오 — 화이트·크림 베이지 프로젝터 초고대비 무대 전용 스코프 (/draw) */
+.stage-riso-page {
+  background-color: #faf6ee;
+  background-image: radial-gradient(rgba(22, 21, 20, 0.085) 1.15px, transparent 1.15px);
+  background-size: 20px 20px;
+  color: #161514;
+  caret-color: #2563eb;
+}
+
+.stage-riso-page ::selection {
+  background-color: #facc15;
+  color: #161514;
+}
+
+.stage-riso-page :focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.stage-riso-display {
+  font-family:
+    "Do Hyeon",
+    "Bricolage Grotesque",
+    "Pretendard Variable",
+    Pretendard,
+    sans-serif;
+  letter-spacing: -0.01em;
+}
+
+/* 프로젝터 초고대비 기당첨·비활성 상태용 리소 사선 해칭 패턴 (저대비 흐림 대신 선명한 인쇄 텍스처) */
+.riso-hatch-done {
+  background-color: #f1ece1;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(22, 21, 20, 0.08) 0 4px,
+    transparent 4px 10px
+  );
+}
+
+.stage-riso-frame {
+  background-color: #ffffff;
+  border: 4px solid #161514;
+  box-shadow: 10px 10px 0 #2563eb;
+}
+
+.stage-riso-frame-full {
+  background-color: #ffffff;
+  border: 4px solid #161514;
+  box-shadow: 8px 8px 0 #161514;
+}
+
+.stage-riso-shadow-ink {
+  box-shadow: 5px 5px 0 #161514;
+}
+
+.stage-riso-shadow-red {
+  box-shadow: 6px 6px 0 #ea4335, 10px 10px 0 #161514;
+}
+
+.stage-riso-shadow-blue {
+  box-shadow: 6px 6px 0 #2563eb;
+}
+
+.stage-riso-shadow-yellow {
+  box-shadow: 6px 6px 0 #facc15, 10px 10px 0 #161514;
+}
+
+/* 리소그래프 원형 물리 버튼 하우징 & 플랫 솔리드 잉크 돔 (가짜 그라데이션·광택 제거) */
+.stage-riso-orb-housing {
+  background-color: #faf6ee;
+  border: 3.5px solid #161514;
+  box-shadow: 7px 8px 0 #ea4335;
+}
+
+.stage-riso-orb-start {
+  background-color: #2563eb;
+  color: #ffffff;
+  border: 3px solid #161514;
+  box-shadow: 0 4px 0 #161514;
+  transition: transform 130ms var(--ease-out-expo), box-shadow 130ms var(--ease-out-expo), background-color 150ms ease;
+}
+
+.stage-riso-orb-stop {
+  background-color: #ea4335;
+  color: #ffffff;
+  border: 3px solid #161514;
+  box-shadow: 0 4px 0 #161514;
+  transition: transform 130ms var(--ease-out-expo), box-shadow 130ms var(--ease-out-expo), background-color 150ms ease;
+}
+
+.stage-riso-orb-busy {
+  background-color: #f3ede0;
+  color: #161514;
+  border: 3px solid #161514;
+}
+
+.stage-orb-btn:hover:not(:disabled) .stage-riso-orb-start {
+  transform: translateY(-2px);
+  background-color: #1d4ed8;
+}
+
+.stage-orb-btn:hover:not(:disabled) .stage-riso-orb-stop {
+  transform: translateY(-2px);
+  background-color: #dc2626;
+}
+
+.stage-orb-btn:active:not(:disabled) .stage-riso-orb-start,
+.stage-orb-btn:active:not(:disabled) .stage-riso-orb-stop {
+  transform: translateY(4px) scale(0.94);
+  box-shadow: 0 1px 0 #161514;
+}
+
+/* 프로젝터용 리소 슬롯 캐비닛 & 밝은 드럼 창 */
+.riso-slot-cabinet {
+  background-color: #faf6ee;
+  border: 4px solid #161514;
+  box-shadow: 10px 10px 0 #ea4335, 14px 14px 0 #161514;
+}
+
+.riso-slot-drum {
+  background: linear-gradient(
+    180deg,
+    #e5dfd3 0%,
+    #ffffff 18%,
+    #ffffff 50%,
+    #ffffff 82%,
+    #dfd8ca 100%
+  );
+  box-shadow:
+    inset 0 14px 18px -10px rgba(22, 21, 20, 0.35),
+    inset 0 -14px 18px -10px rgba(22, 21, 20, 0.35);
+}
+
+/* 프로젝터용 리소 활성 후광 (부드러운 옐로 링) */
+.winner-riso-aura {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(250, 204, 21, 0.68) 0%,
+    rgba(234, 67, 53, 0.28) 54%,
+    transparent 76%
+  );
+  animation: goldenAuraPulse 1.3s infinite ease-in-out;
+}
+
+/* 현장 LED 송출 무대 내부에서는 가로·세로 스크롤바 막대를 숨겨 화면을 깔끔하게 유지 */
+.stage-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.stage-no-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  #printable-poster-root,
+  #printable-poster-root * {
+    visibility: visible !important;
+  }
+
+  #printable-poster-root {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
