@@ -21,6 +21,9 @@ import {
   Presentation,
   StickyNote,
   AlertCircle,
+  Flag,
+  Volume2,
+  Pause,
 } from 'lucide-react';
 import { isParticipantEligible } from '../../utils/eligibility.js';
 import {
@@ -28,6 +31,14 @@ import {
   getDrawTempoProfile,
   MAX_DRAW_COUNT_PER_TERM,
 } from '../../utils/stagePerformance.js';
+import { CEREMONY_TRACKS, taegeukgiUrl } from '../../utils/ceremonyAssets.js';
+
+function formatAudioTime(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
 
 export const REGULAR_STAGE_MODES = [
   { id: 'spotlight', label: '선물상자 서바이벌', icon: LayoutGrid },
@@ -64,6 +75,7 @@ export default function LiveDirectorPanel({
   const rawDrawMode = stageCfg.drawMode || 'spotlight';
   const drawMode = ALLOWED_STAGE_MODE_IDS.has(rawDrawMode) ? rawDrawMode : 'spotlight';
   const showStandbyCover = Boolean(stageCfg.showStandbyCover);
+  const showCeremonyFlag = Boolean(stageCfg.showCeremonyFlag);
   const isGrandMode = drawMode === 'grand';
   const drawCount = clampDrawCount(stageCfg.drawCount || 1);
   const tempoProfile = getDrawTempoProfile(drawCount);
@@ -74,6 +86,100 @@ export default function LiveDirectorPanel({
   const [closingBatchId, setClosingBatchId] = useState('');
   const memoInputRef = useRef(null);
   const lastBatchIdRef = useRef('');
+
+  // 국민의례 공식 음원 재생기 상태 (부조정실에서 0ms 지연 제어 + 송출 화면 태극기 자동 연동)
+  const ceremonyAudioRef = useRef(null);
+  const [activeCeremonyTrackId, setActiveCeremonyTrackId] = useState('');
+  const [isCeremonyPlaying, setIsCeremonyPlaying] = useState(false);
+  const [ceremonyTime, setCeremonyTime] = useState({ current: 0, duration: 0 });
+  const [ceremonyPanelOpen, setCeremonyPanelOpen] = useState(false);
+
+  const stopCeremonyAudio = () => {
+    const audio = ceremonyAudioRef.current;
+    if (audio) {
+      audio.pause();
+      try {
+        audio.currentTime = 0;
+      } catch {}
+    }
+    setIsCeremonyPlaying(false);
+    setActiveCeremonyTrackId('');
+    setCeremonyTime({ current: 0, duration: 0 });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (ceremonyAudioRef.current) {
+        ceremonyAudioRef.current.pause();
+        ceremonyAudioRef.current = null;
+      }
+    };
+  }, []);
+
+  const handlePlayCeremonyTrack = (track) => {
+    if (isGameRunning || needsMemoToProceed) return;
+    if (isCelebrationOpen) sendStageCommand(event.id, 'close-celebration');
+
+    // 보조 모니터에 태극기가 아직 안 떠 있으면 즉시 태극기 송출!
+    if (!showCeremonyFlag || showStandbyCover) {
+      patchStage({ showCeremonyFlag: true, showStandbyCover: false });
+    }
+    setCeremonyPanelOpen(true);
+
+    // 같은 트랙을 다시 클릭하면 일시정지 / 재개 토글
+    if (activeCeremonyTrackId === track.id && ceremonyAudioRef.current) {
+      if (ceremonyAudioRef.current.paused) {
+        ceremonyAudioRef.current.play().catch(() => {});
+        setIsCeremonyPlaying(true);
+      } else {
+        ceremonyAudioRef.current.pause();
+        setIsCeremonyPlaying(false);
+      }
+      return;
+    }
+
+    if (ceremonyAudioRef.current) {
+      ceremonyAudioRef.current.pause();
+    }
+
+    const audio = new Audio(track.url);
+    audio.preload = 'auto';
+    audio.volume = Math.max(0.1, Math.min(1, Number(event?.soundConfig?.volume ?? 85) / 100));
+    audio.onloadedmetadata = () => {
+      setCeremonyTime({ current: 0, duration: audio.duration || 0 });
+    };
+    audio.ontimeupdate = () => {
+      setCeremonyTime({ current: audio.currentTime || 0, duration: audio.duration || 0 });
+    };
+    audio.onended = () => {
+      setIsCeremonyPlaying(false);
+    };
+    ceremonyAudioRef.current = audio;
+    setActiveCeremonyTrackId(track.id);
+    setIsCeremonyPlaying(true);
+    audio.play().catch(() => {
+      setIsCeremonyPlaying(false);
+    });
+  };
+
+  const handleToggleCeremonyMode = () => {
+    if (isGameRunning || needsMemoToProceed) {
+      if (needsMemoToProceed) {
+        setMemoError('먼저 이번 당첨 메모를 남기고 확정해 주세요.');
+        memoInputRef.current?.focus();
+      }
+      return;
+    }
+    if (isCelebrationOpen) sendStageCommand(event.id, 'close-celebration');
+    if (showCeremonyFlag) {
+      stopCeremonyAudio();
+      setCeremonyPanelOpen(false);
+      patchStage({ showCeremonyFlag: false });
+    } else {
+      setCeremonyPanelOpen(true);
+      patchStage({ showCeremonyFlag: true, showStandbyCover: false });
+    }
+  };
 
   const isCelebrationOpen = liveStageStatus?.phase === 'celebration' && liveStageStatus?.celebration;
   const isGameRunning = liveStageStatus?.phase === 'running';
@@ -158,7 +264,12 @@ export default function LiveDirectorPanel({
       return;
     }
     if (isCelebrationOpen) sendStageCommand(event.id, 'close-celebration');
-    patchStage({ showStandbyCover: !showStandbyCover });
+    const nextStandby = !showStandbyCover;
+    if (nextStandby) {
+      stopCeremonyAudio();
+      setCeremonyPanelOpen(false);
+    }
+    patchStage({ showStandbyCover: nextStandby, ...(nextStandby ? { showCeremonyFlag: false } : {}) });
   };
 
   const handleNextRegularMode = () => {
@@ -251,6 +362,8 @@ export default function LiveDirectorPanel({
                 ? '🎉 한 텀 결과 확인 · 출석 체크 중'
                 : isGameRunning
                 ? '⚡ 추첨 순차 진행 중'
+                : showCeremonyFlag
+                ? '🇰🇷 국민의례 (태극기 송출 중)'
                 : showStandbyCover
                 ? '🖼️ 대기 장표(첫 장) 송출 중'
                 : '대기 중 (추첨 준비 완료)'}
@@ -275,6 +388,20 @@ export default function LiveDirectorPanel({
           <button
             type="button"
             disabled={isGameRunning || needsMemoToProceed}
+            onClick={handleToggleCeremonyMode}
+            className={`px-4 py-2 rounded-xl border-2 border-[#161514] shadow-[2px_2px_0_#161514] text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition ${
+              showCeremonyFlag
+                ? 'bg-[#1E3A8A] text-[#FFFFFF] hover:bg-[#1E40AF]'
+                : 'bg-[#DBEAFE] text-[#161514] hover:bg-[#BFDBFE]'
+            }`}
+          >
+            <Flag className={`w-4 h-4 ${showCeremonyFlag ? 'text-[#FACC15]' : 'text-[#2563EB]'}`} />
+            <span>{showCeremonyFlag ? '국민의례 송출 중 (종료)' : '국민의례 · 태극기'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isGameRunning || needsMemoToProceed}
             onClick={handleToggleStandbyCover}
             className={`px-4 py-2 rounded-xl border-2 border-[#161514] shadow-[2px_2px_0_#161514] text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition ${
               showStandbyCover
@@ -296,6 +423,110 @@ export default function LiveDirectorPanel({
           </button>
         </div>
       </div>
+
+      {/* ★ 국민의례 전용 태극기 & 행정안전부 공식 음원 4종 재생 콘솔 ★ */}
+      {(showCeremonyFlag || ceremonyPanelOpen || isCeremonyPlaying) && (
+        <div className="animate-stage-in rounded-2xl bg-[#EFF6FF] border-[3px] border-[#161514] shadow-[5px_5px_0_#1E3A8A] p-4 sm:p-5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#161514]/15 pb-3">
+            <div className="flex items-center gap-3">
+              <img
+                src={taegeukgiUrl}
+                alt="태극기"
+                className="w-14 h-9 object-contain bg-white border-2 border-[#161514] rounded shrink-0"
+              />
+              <div>
+                <div className="text-sm sm:text-base font-black text-[#161514] flex items-center gap-2">
+                  <span>국민의례 음악 재생 · 태극기 송출</span>
+                  {showCeremonyFlag && (
+                    <span className="px-2 py-0.5 rounded bg-[#1E3A8A] text-[#FACC15] text-[11px] font-black">
+                      보조 모니터 태극기 송출 중
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs font-bold text-[#4A4845]">
+                  행정안전부 공식 KBS교향악단 음원 · 아래 버튼을 누르면 태극기 송출과 동시에 음악이 바로 재생됩니다
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleToggleCeremonyMode}
+              className="px-3.5 py-2 rounded-xl bg-[#161514] hover:bg-[#EA4335] text-[#FFFFFF] border-2 border-[#161514] text-xs font-black cursor-pointer transition"
+            >
+              국민의례 종료 · 게임 복귀
+            </button>
+          </div>
+
+          {/* 공식 음원 4종 원클릭 재생 버튼 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {CEREMONY_TRACKS.map((track) => {
+              const isCurrent = activeCeremonyTrackId === track.id;
+              const playingThis = isCurrent && isCeremonyPlaying;
+              return (
+                <button
+                  key={track.id}
+                  type="button"
+                  onClick={() => handlePlayCeremonyTrack(track)}
+                  className={`px-3.5 py-3 rounded-xl border-2 border-[#161514] text-left font-black text-xs sm:text-sm flex items-center justify-between gap-2 cursor-pointer transition ${
+                    playingThis
+                      ? 'bg-[#EA4335] text-[#FFFFFF] shadow-[3px_3px_0_#161514]'
+                      : isCurrent
+                      ? 'bg-[#FACC15] text-[#161514] shadow-[3px_3px_0_#161514]'
+                      : 'bg-[#FFFFFF] hover:bg-[#DBEAFE] text-[#161514] shadow-[2px_2px_0_#161514]'
+                  }`}
+                >
+                  <span className="leading-snug">{track.label}</span>
+                  <span
+                    className={`w-8 h-8 rounded-full border-2 border-[#161514] flex items-center justify-center shrink-0 ${
+                      playingThis ? 'bg-[#FACC15] text-[#161514]' : 'bg-[#1E3A8A] text-[#FFFFFF]'
+                    }`}
+                  >
+                    {playingThis ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 실시간 재생 진행 바 & 정지 버튼 */}
+          {activeCeremonyTrackId && (
+            <div className="flex flex-wrap items-center gap-3 bg-[#FFFFFF] border-2 border-[#161514] rounded-xl px-4 py-2.5">
+              <Volume2 className={`w-4 h-4 shrink-0 ${isCeremonyPlaying ? 'text-[#EA4335] animate-pulse' : 'text-[#4A4845]'}`} />
+              <span className="text-xs sm:text-sm font-black text-[#161514] shrink-0">
+                {CEREMONY_TRACKS.find((t) => t.id === activeCeremonyTrackId)?.shortLabel}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={ceremonyTime.duration || 100}
+                step={0.1}
+                value={ceremonyTime.current}
+                onChange={(e) => {
+                  const nextSec = Number(e.target.value);
+                  if (ceremonyAudioRef.current) {
+                    ceremonyAudioRef.current.currentTime = nextSec;
+                  }
+                  setCeremonyTime((prev) => ({ ...prev, current: nextSec }));
+                }}
+                aria-label="국민의례 음원 재생 위치"
+                className="flex-1 min-w-[140px] accent-[#1E3A8A] cursor-pointer"
+              />
+              <span className="text-xs font-mono font-black text-[#4A4845] tabular-nums shrink-0">
+                {formatAudioTime(ceremonyTime.current)} / {formatAudioTime(ceremonyTime.duration)}
+              </span>
+              <button
+                type="button"
+                onClick={stopCeremonyAudio}
+                className="px-3 py-1.5 rounded-lg bg-[#FEE2E2] hover:bg-[#EA4335] text-[#991B1B] hover:text-[#FFFFFF] border-2 border-[#161514] text-xs font-black flex items-center gap-1 cursor-pointer transition"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+                <span>음악 정지</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ★ 한 텀 종료 후 활성화: 안 온 사람 제외 -> 뺀 만큼만 다시 뽑기 제어판 ★ */}
       {isCelebrationOpen && (
@@ -661,7 +892,11 @@ export default function LiveDirectorPanel({
                   memoInputRef.current?.focus();
                   return;
                 }
-                if (showStandbyCover) patchStage({ showStandbyCover: false });
+                if (isCeremonyPlaying) stopCeremonyAudio();
+                if (showStandbyCover || showCeremonyFlag) {
+                  setCeremonyPanelOpen(false);
+                  patchStage({ showStandbyCover: false, showCeremonyFlag: false });
+                }
                 sendStageCommand(event.id, 'start');
               }}
               className={`w-full py-4 px-5 rounded-xl border-[3px] border-[#161514] shadow-[4px_4px_0_#161514] font-black text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition ${

@@ -12,8 +12,10 @@ import {
   Crown,
   RotateCcw,
   Presentation,
+  Flag,
 } from 'lucide-react';
 import standbyCoverUrl from '../assets/standby-cover.jpg';
+import { taegeukgiUrl } from '../utils/ceremonyAssets.js';
 import { useEventStore } from '../context/EventContext.jsx';
 import { getTheme } from '../utils/themes.js';
 import { isParticipantEligible } from '../utils/eligibility.js';
@@ -75,7 +77,10 @@ export default function DrawPage() {
   const stageCfg = activeEvent?.stageConfig || {};
   const rawDrawMode = stageCfg.drawMode || 'spotlight';
   const drawMode = ALLOWED_DRAW_MODES.has(rawDrawMode) ? rawDrawMode : 'spotlight';
-  const isStandbyCoverOn = Boolean(stageCfg.showStandbyCover) && !isBusy && !celebrationWinners;
+  const isCeremonyFlagOn = Boolean(stageCfg.showCeremonyFlag) && !isBusy && !celebrationWinners;
+  const isStandbyCoverOn =
+    !isCeremonyFlagOn && Boolean(stageCfg.showStandbyCover) && !isBusy && !celebrationWinners;
+  const isPureOverlayOn = isCeremonyFlagOn || isStandbyCoverOn;
   const [renderedMode, setRenderedMode] = useState(drawMode);
   const [isModeFading, setIsModeFading] = useState(false);
   const fadeTimerRef = useRef(null);
@@ -348,10 +353,24 @@ export default function DrawPage() {
 
   const toggleStandbyCover = useCallback(() => {
     if (!activeEvent?.id || isBusy || celebrationWinners) return;
+    const next = !Boolean(stageCfg.showStandbyCover);
     updateEvent(activeEvent.id, {
       stageConfig: {
         ...stageCfg,
-        showStandbyCover: !Boolean(stageCfg.showStandbyCover),
+        showStandbyCover: next,
+        ...(next ? { showCeremonyFlag: false } : {}),
+      },
+    });
+  }, [activeEvent?.id, isBusy, celebrationWinners, stageCfg, updateEvent]);
+
+  const toggleCeremonyFlag = useCallback(() => {
+    if (!activeEvent?.id || isBusy || celebrationWinners) return;
+    const next = !Boolean(stageCfg.showCeremonyFlag);
+    updateEvent(activeEvent.id, {
+      stageConfig: {
+        ...stageCfg,
+        showCeremonyFlag: next,
+        ...(next ? { showStandbyCover: false } : {}),
       },
     });
   }, [activeEvent?.id, isBusy, celebrationWinners, stageCfg, updateEvent]);
@@ -536,10 +555,10 @@ export default function DrawPage() {
       <FestiveSnowCanvas />
       <HolidayGarlandLights />
 
-      {/* 우측 상단 대기 장표 · 전체화면 · 음소거 버튼 (장표 송출 중에는 호버 시에만 노출해 순수 장표 유지) */}
+      {/* 우측 상단 태극기 · 대기 장표 · 전체화면 · 음소거 버튼 (오버레이 송출 중에는 호버 시에만 노출) */}
       <div
         className={`flex fixed top-3.5 right-3 z-50 items-center gap-1.5 transition-opacity duration-200 ${
-          isStandbyCoverOn
+          isPureOverlayOn
             ? 'opacity-0 hover:opacity-100 focus-within:opacity-100'
             : isGameOnlyFullscreen
             ? 'opacity-35 hover:opacity-100 focus-within:opacity-100'
@@ -547,19 +566,34 @@ export default function DrawPage() {
         }`}
       >
         {!isBusy && !celebrationWinners && (
-          <button
-            type="button"
-            onClick={toggleStandbyCover}
-            title="게임 대기 중 행사 첫 장표 표시 전환 (단축키 B)"
-            className={`px-3 py-2 border-2 border-[#161514] text-xs font-black shadow-[3px_3px_0_#161514] flex items-center gap-1.5 cursor-pointer transition ${
-              isStandbyCoverOn
-                ? 'bg-[#FACC15] text-[#161514]'
-                : 'bg-[#FFFFFF] hover:bg-[#FEF9C3] text-[#161514]'
-            }`}
-          >
-            <Presentation className="w-3.5 h-3.5 text-[#EA4335]" />
-            <span>{isStandbyCoverOn ? '게임 화면으로' : '대기 장표'}</span>
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={toggleCeremonyFlag}
+              title="국민의례 태극기 화면 전환"
+              className={`px-3 py-2 border-2 border-[#161514] text-xs font-black shadow-[3px_3px_0_#161514] flex items-center gap-1.5 cursor-pointer transition ${
+                isCeremonyFlagOn
+                  ? 'bg-[#2563EB] text-[#FFFFFF]'
+                  : 'bg-[#FFFFFF] hover:bg-[#DBEAFE] text-[#161514]'
+              }`}
+            >
+              <Flag className={`w-3.5 h-3.5 ${isCeremonyFlagOn ? 'text-[#FACC15]' : 'text-[#2563EB]'}`} />
+              <span>{isCeremonyFlagOn ? '태극기 해제' : '태극기'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleStandbyCover}
+              title="게임 대기 중 행사 첫 장표 표시 전환 (단축키 B)"
+              className={`px-3 py-2 border-2 border-[#161514] text-xs font-black shadow-[3px_3px_0_#161514] flex items-center gap-1.5 cursor-pointer transition ${
+                isStandbyCoverOn
+                  ? 'bg-[#FACC15] text-[#161514]'
+                  : 'bg-[#FFFFFF] hover:bg-[#FEF9C3] text-[#161514]'
+              }`}
+            >
+              <Presentation className="w-3.5 h-3.5 text-[#EA4335]" />
+              <span>{isStandbyCoverOn ? '게임 화면으로' : '대기 장표'}</span>
+            </button>
+          </>
         )}
         <button
           type="button"
@@ -588,6 +622,24 @@ export default function DrawPage() {
           )}
         </button>
       </div>
+
+      {/* 국민의례 풀스크린 대한민국 표준 태극기 송출 레이어 */}
+      {isCeremonyFlagOn && (
+        <div
+          className="fixed inset-0 z-45 flex items-center justify-center p-[4.5vh] animate-stage-in"
+          style={{
+            background: 'radial-gradient(circle at 50% 45%, #162447 0%, #091024 72%, #050914 100%)',
+          }}
+        >
+          <div className="w-full h-full max-w-[1520px] flex items-center justify-center">
+            <img
+              src={taegeukgiUrl}
+              alt="대한민국 국기 (태극기)"
+              className="max-w-full max-h-full aspect-[3/2] object-contain shadow-[0_24px_80px_rgba(0,0,0,0.65)] border border-white/15 select-none pointer-events-none"
+            />
+          </div>
+        </div>
+      )}
 
       {/* 게임 대기 중 행사 표지 첫 장표 풀스크린 송출 레이어 (오작동 방지를 위해 본문 클릭 해제 차단, 우측 상단 버튼·단축키 B·부조정실로만 해제) */}
       {isStandbyCoverOn && (
