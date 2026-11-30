@@ -8,6 +8,7 @@ import {
   Globe,
   HardDrive,
   Tv,
+  Presentation,
 } from 'lucide-react';
 
 // Electron 데스크톱 앱 환경에서만 부조정실 최상단에 노출되는 듀얼 모니터 송출 제어 바
@@ -43,6 +44,7 @@ export default function DesktopStageBar() {
     stageDisplayId,
     stageOpen,
     stageFullscreen,
+    pptAltTabSync,
     hasSecondaryDisplay,
     connectionMode,
     activeBaseUrl,
@@ -164,6 +166,24 @@ export default function DesktopStageBar() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* PPT 발표자 도구 ↔ 럭키드로우 Alt+Tab 동시 전환 스위치 */}
+          {typeof bridge.setPptAltTabSync === 'function' && (
+            <button
+              type="button"
+              disabled={busyAction === 'ppt-sync'}
+              onClick={() => runAction('ppt-sync', () => bridge.setPptAltTabSync(!pptAltTabSync))}
+              title="켜짐: Alt+Tab으로 PowerPoint와 전환 시 보조 모니터도 슬라이드쇼 ↔ 럭키드로우 자동 교차"
+              className={`px-3.5 py-2.5 rounded-xl border-2 text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer transition ${
+                pptAltTabSync
+                  ? 'bg-[#2563EB] hover:bg-[#1D4ED8] border-[#FAF6EE] text-[#FFFFFF]'
+                  : 'bg-[#272522] hover:bg-[#3A3733] border-[#FAF6EE]/40 text-[#D6D3CE]'
+              }`}
+            >
+              <Presentation className="w-4 h-4 text-[#FACC15]" />
+              <span>{pptAltTabSync ? 'PPT Alt+Tab 연동 ON' : 'PPT 연동 OFF (송출 고정)'}</span>
+            </button>
+          )}
+
           {/* 핵심: 보조 모니터 송출 창 전체화면 원클릭 토글 */}
           <button
             type="button"

@@ -16,12 +16,19 @@ let adminWindow = null;
 let stageWindow = null;
 let localServerInfo = null;
 let isQuitting = false;
+let blurSyncTimer = null;
+
+// 송출 창 논리 상태 (PPT 동시 운용 Alt+Tab으로 일시 숨김 상태여도 원하는 열림/전체화면 상태를 기억)
+let stageDesiredOpen = true;
+let stageDesiredFullscreen = true;
+let stageHiddenByAppSwitch = false;
 
 let appSettings = {
   connectionMode: 'cloud', // 'cloud' | 'local'
   cloudUrl: DEFAULT_CLOUD_URL,
   stageDisplayId: null,
   autoFullscreenOnSecondary: true,
+  pptAltTabSync: true, // PPT 발표자 도구 ↔ 럭키드로우 부조정실 Alt+Tab 동시 전환 모드 (기본 ON)
 };
 
 function getSettingsPath() {
@@ -85,6 +92,12 @@ function getActiveBaseUrl() {
   return String(appSettings.cloudUrl || DEFAULT_CLOUD_URL).replace(/\/+$/, '');
 }
 
+function isOurAppFocused() {
+  const adminFocused = Boolean(adminWindow && !adminWindow.isDestroyed() && adminWindow.isFocused());
+  const stageFocused = Boolean(stageWindow && !stageWindow.isDestroyed() && stageWindow.isFocused());
+  return adminFocused || stageFocused;
+}
+
 function buildDesktopState() {
   const displays = getDisplayList();
   const primary = screen.getPrimaryDisplay();
@@ -99,8 +112,11 @@ function buildDesktopState() {
     primaryDisplayId: primary.id,
     hasSecondaryDisplay,
     stageDisplayId: targetDisplay?.id ?? primary.id,
-    stageOpen: stageAlive,
-    stageFullscreen: stageAlive ? Boolean(stageWindow.isFullScreen()) : false,
+    stageOpen: stageAlive && stageDesiredOpen,
+    stageVisibleNow: stageAlive ? stageWindow.isVisible() : false,
+    stageFullscreen: stageAlive ? stageDesiredFullscreen : false,
+    pptAltTabSync: Boolean(appSettings.pptAltTabSync),
+    stageHiddenByAppSwitch: Boolean(stageHiddenByAppSwitch),
     connectionMode: appSettings.connectionMode,
     cloudUrl: appSettings.cloudUrl || DEFAULT_CLOUD_URL,
     activeBaseUrl: getActiveBaseUrl(),
@@ -122,41 +138,88 @@ function broadcastDesktopState() {
   return payload;
 }
 
-function positionStageWindowOnDisplay(win, targetDisplay, wantFullscreen) {
+// Windows에서 PPT 슬라이드쇼와 깜빡임 없이 0ms 컷 전환되도록 테두리 없는 전체화면 좌표 적용
+function applyStageGeometry(win, targetDisplay, wantFullscreen, { bringToFront = true } = {}) {
   if (!win || win.isDestroyed() || !targetDisplay) return;
   const { bounds, workArea } = targetDisplay;
 
-  const applyTargetBounds = () => {
-    if (!win || win.isDestroyed()) return;
-    if (wantFullscreen) {
-      // Windows 10/11에서 보조 모니터에 정확히 전체화면이 걸리도록 대상 모니터 좌표로 이동 후 전체화면 적용
-      win.setBounds(
-        {
-          x: Math.round(bounds.x),
-          y: Math.round(bounds.y),
-          width: Math.round(bounds.width),
-          height: Math.round(bounds.height),
-        },
-        false
-      );
-      win.setFullScreen(true);
-    } else {
-      const margin = 24;
-      const w = Math.max(960, Math.min(1440, workArea.width - margin * 2));
-      const h = Math.max(600, Math.min(900, workArea.height - margin * 2));
-      const x = Math.round(workArea.x + Math.max(0, (workArea.width - w) / 2));
-      const y = Math.round(workArea.y + Math.max(0, (workArea.height - h) / 2));
-      win.setBounds({ x, y, width: w, height: h }, false);
+  if (wantFullscreen) {
+    // 네이티브 Fullscreen 대신 대상 모니터 전체 bounds + 최상위 레벨(screen-saver)로 작업표시줄·PPT 슬라이드쇼 위로 완벽 덮기
+    if (win.isFullScreen()) {
+      win.setFullScreen(false);
     }
-    broadcastDesktopState();
-  };
-
-  if (win.isFullScreen()) {
-    win.setFullScreen(false);
-    setTimeout(applyTargetBounds, 90);
+    win.setResizable(true);
+    win.setBounds(
+      {
+        x: Math.round(bounds.x),
+        y: Math.round(bounds.y),
+        width: Math.round(bounds.width),
+        height: Math.round(bounds.height),
+      },
+      false
+    );
+    if (bringToFront) {
+      // Windows에서 PowerPoint 슬라이드쇼(TOPMOST) 위로 매번 확실히 z-order 상승하도록 TOPMOST 재적용
+      win.setAlwaysOnTop(false);
+      win.setAlwaysOnTop(true, 'screen-saver');
+      win.showInactive();
+      win.moveTop();
+    }
   } else {
-    applyTargetBounds();
+    if (win.isFullScreen()) {
+      win.setFullScreen(false);
+    }
+    win.setAlwaysOnTop(false);
+    const margin = 36;
+    const w = Math.max(960, Math.min(1360, workArea.width - margin * 2));
+    const h = Math.max(580, Math.min(820, workArea.height - margin * 2));
+    const x = Math.round(workArea.x + Math.max(0, (workArea.width - w) / 2));
+    const y = Math.round(workArea.y + Math.max(0, (workArea.height - h) / 2));
+    win.setBounds({ x, y, width: w, height: h }, false);
+    if (bringToFront) {
+      win.showInactive();
+      win.moveTop();
+    }
   }
+}
+
+// Alt+Tab으로 부조정실 복귀 시 → 보조 모니터 송출 창을 PPT 슬라이드쇼 위로 즉시 복귀
+function showStageForActiveApp() {
+  if (blurSyncTimer) {
+    clearTimeout(blurSyncTimer);
+    blurSyncTimer = null;
+  }
+  if (!stageDesiredOpen || !stageWindow || stageWindow.isDestroyed()) return;
+
+  stageHiddenByAppSwitch = false;
+  const targetDisplay = resolveStageDisplay();
+  applyStageGeometry(stageWindow, targetDisplay, stageDesiredFullscreen, { bringToFront: true });
+
+  // 부조정실 포커스 유지
+  if (adminWindow && !adminWindow.isDestroyed() && adminWindow.isFocused()) {
+    adminWindow.focus();
+  }
+  broadcastDesktopState();
+}
+
+// Alt+Tab으로 PowerPoint 발표자 도구 등 다른 앱으로 전환 시 → 보조 모니터 송출 창을 즉시 내려 PPT 슬라이드쇼 노출
+function scheduleHideStageOnAppBlur() {
+  if (!appSettings.pptAltTabSync) return;
+  if (!stageWindow || stageWindow.isDestroyed()) return;
+
+  if (blurSyncTimer) clearTimeout(blurSyncTimer);
+  blurSyncTimer = setTimeout(() => {
+    blurSyncTimer = null;
+    if (!appSettings.pptAltTabSync || isQuitting) return;
+    if (!stageWindow || stageWindow.isDestroyed()) return;
+    // 부조정실 ↔ 송출 창 내부 포커스 이동이라면 숨기지 않음
+    if (isOurAppFocused()) return;
+
+    stageHiddenByAppSwitch = true;
+    stageWindow.setAlwaysOnTop(false);
+    stageWindow.hide();
+    broadcastDesktopState();
+  }, 110);
 }
 
 async function createOrShowStageWindow({ displayId = null, fullscreen = null } = {}) {
@@ -168,16 +231,18 @@ async function createOrShowStageWindow({ displayId = null, fullscreen = null } =
   const wantFullscreen =
     fullscreen !== null ? Boolean(fullscreen) : Boolean(isSecondary && appSettings.autoFullscreenOnSecondary);
 
+  stageDesiredOpen = true;
+  stageDesiredFullscreen = wantFullscreen;
+  stageHiddenByAppSwitch = false;
+
   if (stageWindow && !stageWindow.isDestroyed()) {
-    positionStageWindowOnDisplay(stageWindow, targetDisplay, wantFullscreen);
-    stageWindow.show();
-    if (!wantFullscreen) stageWindow.focus();
+    applyStageGeometry(stageWindow, targetDisplay, wantFullscreen, { bringToFront: true });
     return broadcastDesktopState();
   }
 
   const { bounds, workArea } = targetDisplay;
-  const initW = wantFullscreen ? bounds.width : Math.min(1360, Math.max(960, workArea.width - 48));
-  const initH = wantFullscreen ? bounds.height : Math.min(820, Math.max(600, workArea.height - 48));
+  const initW = wantFullscreen ? bounds.width : Math.min(1360, Math.max(960, workArea.width - 72));
+  const initH = wantFullscreen ? bounds.height : Math.min(820, Math.max(580, workArea.height - 72));
   const initX = wantFullscreen
     ? bounds.x
     : Math.round(workArea.x + Math.max(0, (workArea.width - initW) / 2));
@@ -192,6 +257,8 @@ async function createOrShowStageWindow({ displayId = null, fullscreen = null } =
     width: initW,
     height: initH,
     backgroundColor: '#0c1638',
+    frame: false, // PPT 슬라이드쇼와 동일한 순수 테두리 없는 0ms 컷 전환 전체화면!
+    skipTaskbar: Boolean(appSettings.pptAltTabSync), // Alt+Tab 목록에 부조정실 1개만 뜨게 해 PPT ↔ 럭키드로우 1:1 왕복 전환!
     autoHideMenuBar: true,
     fullscreenable: true,
     show: false,
@@ -205,34 +272,22 @@ async function createOrShowStageWindow({ displayId = null, fullscreen = null } =
 
   stageWindow.setMenuBarVisibility(false);
 
-  // 송출 창에서 F11 / ESC로도 즉시 전체화면 토글·해제 가능
+  // 송출 창 내부에서 F11 / ESC로도 즉시 전체화면 토글·해제 가능
   stageWindow.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
     if (input.key === 'F11') {
       event.preventDefault();
-      if (stageWindow && !stageWindow.isDestroyed()) {
-        stageWindow.setFullScreen(!stageWindow.isFullScreen());
-      }
-    } else if (input.key === 'Escape' && stageWindow?.isFullScreen()) {
+      toggleStageFullscreenInternal();
+    } else if (input.key === 'Escape' && stageDesiredFullscreen) {
       event.preventDefault();
-      stageWindow.setFullScreen(false);
+      setStageFullscreenInternal(false);
     }
   });
 
   stageWindow.once('ready-to-show', () => {
     if (!stageWindow || stageWindow.isDestroyed()) return;
-    stageWindow.show();
-    if (wantFullscreen) {
-      stageWindow.setBounds(
-        {
-          x: Math.round(bounds.x),
-          y: Math.round(bounds.y),
-          width: Math.round(bounds.width),
-          height: Math.round(bounds.height),
-        },
-        false
-      );
-      stageWindow.setFullScreen(true);
+    if (!appSettings.pptAltTabSync || isOurAppFocused() || !adminWindow?.isMinimized()) {
+      applyStageGeometry(stageWindow, targetDisplay, stageDesiredFullscreen, { bringToFront: true });
     }
     // 송출 창을 띄운 뒤 부조정실 포커스를 유지해 운영자가 바로 조작할 수 있게 배려
     if (adminWindow && !adminWindow.isDestroyed()) {
@@ -241,20 +296,48 @@ async function createOrShowStageWindow({ displayId = null, fullscreen = null } =
     broadcastDesktopState();
   });
 
-  stageWindow.on('enter-full-screen', () => broadcastDesktopState());
-  stageWindow.on('leave-full-screen', () => broadcastDesktopState());
+  stageWindow.on('focus', () => {
+    if (blurSyncTimer) {
+      clearTimeout(blurSyncTimer);
+      blurSyncTimer = null;
+    }
+  });
+
+  stageWindow.on('blur', () => {
+    scheduleHideStageOnAppBlur();
+  });
+
   stageWindow.on('closed', () => {
     stageWindow = null;
+    stageDesiredOpen = false;
+    stageHiddenByAppSwitch = false;
     broadcastDesktopState();
   });
 
   const stageUrl = `${getActiveBaseUrl()}/draw`;
   await stageWindow.loadURL(stageUrl).catch(async () => {
-    // 온라인 접속 불가 시 내장 로컬 서버로 자동 폴백
     await switchToLocalFallback();
   });
 
   return broadcastDesktopState();
+}
+
+function setStageFullscreenInternal(wantFs) {
+  stageDesiredFullscreen = Boolean(wantFs);
+  if (!stageWindow || stageWindow.isDestroyed()) {
+    return createOrShowStageWindow({ fullscreen: stageDesiredFullscreen });
+  }
+  const targetDisplay = resolveStageDisplay();
+  stageHiddenByAppSwitch = false;
+  applyStageGeometry(stageWindow, targetDisplay, stageDesiredFullscreen, { bringToFront: true });
+  return broadcastDesktopState();
+}
+
+function toggleStageFullscreenInternal() {
+  if (!stageWindow || stageWindow.isDestroyed()) {
+    return createOrShowStageWindow({ fullscreen: true });
+  }
+  return setStageFullscreenInternal(!stageDesiredFullscreen);
 }
 
 async function createAdminWindow() {
@@ -280,7 +363,32 @@ async function createAdminWindow() {
 
   adminWindow.setMenuBarVisibility(false);
 
-  // 외부 링크(모바일 참가 페이지 열기 등)는 기본 브라우저로 열거나 송출창으로 유도
+  // ★ 핵심: Alt+Tab으로 부조정실 활성화 ↔ PowerPoint 발표자 도구 전환 시 보조 모니터 송출 창 동시 연동! ★
+  adminWindow.on('focus', () => {
+    if (appSettings.pptAltTabSync) {
+      showStageForActiveApp();
+    }
+  });
+
+  adminWindow.on('restore', () => {
+    if (appSettings.pptAltTabSync) {
+      showStageForActiveApp();
+    }
+  });
+
+  adminWindow.on('blur', () => {
+    scheduleHideStageOnAppBlur();
+  });
+
+  adminWindow.on('minimize', () => {
+    if (appSettings.pptAltTabSync && stageWindow && !stageWindow.isDestroyed()) {
+      stageHiddenByAppSwitch = true;
+      stageWindow.setAlwaysOnTop(false);
+      stageWindow.hide();
+      broadcastDesktopState();
+    }
+  });
+
   adminWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.endsWith('/draw') || url.includes('/draw?')) {
       createOrShowStageWindow();
@@ -342,7 +450,10 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('stage:close', () => {
+    stageDesiredOpen = false;
+    stageHiddenByAppSwitch = false;
     if (stageWindow && !stageWindow.isDestroyed()) {
+      stageWindow.setAlwaysOnTop(false);
       stageWindow.close();
     }
     return broadcastDesktopState();
@@ -359,28 +470,33 @@ function registerIpcHandlers() {
       return createOrShowStageWindow({ displayId: targetDisplay.id, fullscreen: wantFs });
     }
 
-    const wantFs = keepFullscreen !== null ? Boolean(keepFullscreen) : stageWindow.isFullScreen();
-    positionStageWindowOnDisplay(stageWindow, targetDisplay, wantFs);
+    const wantFs = keepFullscreen !== null ? Boolean(keepFullscreen) : stageDesiredFullscreen;
+    stageDesiredFullscreen = wantFs;
+    stageDesiredOpen = true;
+    stageHiddenByAppSwitch = false;
+    applyStageGeometry(stageWindow, targetDisplay, wantFs, { bringToFront: true });
     return broadcastDesktopState();
   });
 
   ipcMain.handle('stage:set-fullscreen', async (_event, fullscreen) => {
-    const wantFs = Boolean(fullscreen);
-    if (!stageWindow || stageWindow.isDestroyed()) {
-      return createOrShowStageWindow({ fullscreen: wantFs });
-    }
-    const targetDisplay = resolveStageDisplay();
-    positionStageWindowOnDisplay(stageWindow, targetDisplay, wantFs);
-    return broadcastDesktopState();
+    return setStageFullscreenInternal(Boolean(fullscreen));
   });
 
   ipcMain.handle('stage:toggle-fullscreen', async () => {
-    if (!stageWindow || stageWindow.isDestroyed()) {
-      return createOrShowStageWindow({ fullscreen: true });
+    return toggleStageFullscreenInternal();
+  });
+
+  ipcMain.handle('stage:set-ppt-sync', (_event, enabled) => {
+    appSettings.pptAltTabSync = Boolean(enabled);
+    saveSettings();
+
+    if (stageWindow && !stageWindow.isDestroyed()) {
+      stageWindow.setSkipTaskbar(Boolean(appSettings.pptAltTabSync));
+      if (!appSettings.pptAltTabSync && stageDesiredOpen) {
+        // PPT 연동 OFF(항상 고정)로 전환하면 숨겨져 있던 송출 창을 즉시 다시 표시
+        showStageForActiveApp();
+      }
     }
-    const nextFs = !stageWindow.isFullScreen();
-    const targetDisplay = resolveStageDisplay();
-    positionStageWindowOnDisplay(stageWindow, targetDisplay, nextFs);
     return broadcastDesktopState();
   });
 
@@ -408,12 +524,14 @@ function registerIpcHandlers() {
 
 function registerDisplayWatchers() {
   screen.on('display-added', (_event, newDisplay) => {
-    // 보조 모니터(프로젝터)가 새로 꽂히면 자동으로 보조 모니터를 송출 대상으로 전환
     if (newDisplay && newDisplay.id !== screen.getPrimaryDisplay().id) {
       appSettings.stageDisplayId = newDisplay.id;
       saveSettings();
-      if (stageWindow && !stageWindow.isDestroyed()) {
-        positionStageWindowOnDisplay(stageWindow, newDisplay, true);
+      if (stageWindow && !stageWindow.isDestroyed() && stageDesiredOpen) {
+        stageDesiredFullscreen = true;
+        if (!stageHiddenByAppSwitch) {
+          applyStageGeometry(stageWindow, newDisplay, true, { bringToFront: true });
+        }
       }
     }
     broadcastDesktopState();
@@ -423,14 +541,20 @@ function registerDisplayWatchers() {
     const fallback = resolveStageDisplay(null);
     appSettings.stageDisplayId = fallback.id;
     saveSettings();
-    if (stageWindow && !stageWindow.isDestroyed()) {
+    if (stageWindow && !stageWindow.isDestroyed() && stageDesiredOpen && !stageHiddenByAppSwitch) {
       const isSecondary = fallback.id !== screen.getPrimaryDisplay().id;
-      positionStageWindowOnDisplay(stageWindow, fallback, isSecondary && stageWindow.isFullScreen());
+      stageDesiredFullscreen = Boolean(isSecondary && stageDesiredFullscreen);
+      applyStageGeometry(stageWindow, fallback, stageDesiredFullscreen, { bringToFront: true });
     }
     broadcastDesktopState();
   });
 
   screen.on('display-metrics-changed', () => {
+    if (stageWindow && !stageWindow.isDestroyed() && stageDesiredOpen && !stageHiddenByAppSwitch) {
+      applyStageGeometry(stageWindow, resolveStageDisplay(), stageDesiredFullscreen, {
+        bringToFront: true,
+      });
+    }
     broadcastDesktopState();
   });
 }
@@ -452,7 +576,6 @@ if (!gotSingleInstanceLock) {
     registerIpcHandlers();
     registerDisplayWatchers();
 
-    // 로컬 모드 설정으로 시작하거나 오프라인 실행 시 즉시 내장 서버 기동
     if (appSettings.connectionMode === 'local') {
       const dataDir = path.join(app.getPath('userData'), 'data');
       localServerInfo = await ensureLocalServer({ dataDir });
@@ -460,24 +583,18 @@ if (!gotSingleInstanceLock) {
 
     // 전역 단축키: 어느 창에 포커스가 있든 Ctrl+Shift+F (macOS: Cmd+Shift+F)로 보조 모니터 전체화면 즉시 토글!
     globalShortcut.register('CommandOrControl+Shift+F', () => {
-      if (!stageWindow || stageWindow.isDestroyed()) {
-        createOrShowStageWindow({ fullscreen: true });
-      } else {
-        const nextFs = !stageWindow.isFullScreen();
-        positionStageWindowOnDisplay(stageWindow, resolveStageDisplay(), nextFs);
-      }
+      toggleStageFullscreenInternal();
     });
 
     await createAdminWindow();
 
-    // 보조 모니터가 연결되어 있으면 즉시 보조 모니터에 전체화면 송출 창 자동 오픈!
-    // 노트북 단독 환경이라도 송출 창을 일반 창으로 함께 띄워 바로 리허설 가능!
     const hasSecondary = screen.getAllDisplays().some((d) => d.id !== screen.getPrimaryDisplay().id);
     await createOrShowStageWindow({ fullscreen: hasSecondary });
   });
 
   app.on('will-quit', async () => {
     isQuitting = true;
+    if (blurSyncTimer) clearTimeout(blurSyncTimer);
     globalShortcut.unregisterAll();
     await stopLocalServer();
   });

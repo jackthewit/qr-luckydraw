@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('electronStage', {
     ipcRenderer.invoke('stage:move-display', { displayId, ...options }),
   setStageFullscreen: (fullscreen) => ipcRenderer.invoke('stage:set-fullscreen', Boolean(fullscreen)),
   toggleStageFullscreen: () => ipcRenderer.invoke('stage:toggle-fullscreen'),
+  setPptAltTabSync: (enabled) => ipcRenderer.invoke('stage:set-ppt-sync', Boolean(enabled)),
   setConnectionMode: (mode, customUrl = '') =>
     ipcRenderer.invoke('stage:set-connection-mode', { mode, customUrl }),
   openExternal: (url) => ipcRenderer.invoke('stage:open-external', url),
