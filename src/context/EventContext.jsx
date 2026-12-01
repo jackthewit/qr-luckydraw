@@ -169,12 +169,18 @@ export function EventProvider({ children }) {
         for (const p of nextEv.participants || []) {
           if (!deletedSet.has(p.id)) mergedById.set(p.id, p);
         }
+        const mergedList = Array.from(mergedById.values());
         finalIncoming = {
           ...protectedIncoming,
+          eventsSummary: Array.isArray(protectedIncoming.eventsSummary)
+            ? protectedIncoming.eventsSummary.map((s) =>
+                s.id === nextEv.id ? { ...s, participantCount: mergedList.length } : s
+              )
+            : protectedIncoming.eventsSummary,
           activeEvent: {
             ...nextEv,
             deletedParticipantIds: Array.from(deletedSet),
-            participants: Array.from(mergedById.values()),
+            participants: mergedList,
           },
         };
       }
@@ -301,6 +307,8 @@ export function EventProvider({ children }) {
     };
     window.addEventListener('storage', onStorageSync);
 
+    const isJoinPage =
+      typeof window !== 'undefined' && window.location.pathname.startsWith('/join');
     const useLocalSse = isLocalHostname();
     let es = null;
     let pollTimer = null;
@@ -308,7 +316,8 @@ export function EventProvider({ children }) {
     let cancelled = false;
 
     const startCloudPolling = () => {
-      if (pollTimer || cancelled) return;
+      // 모바일 QR 참가(/join) 화면은 폴링 불필요 (수십~수백 명이 동시 폴링해 서버/DB 한도를 소진하는 문제 원천 차단)
+      if (isJoinPage || pollTimer || cancelled) return;
       const runPoll = async () => {
         if (cancelled || pollingInFlight || document.hidden) return;
         pollingInFlight = true;

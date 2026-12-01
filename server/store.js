@@ -17,12 +17,23 @@ const BLOB_RUNTIME_KEY = 'luckydraw/runtime.json';
 const BLOB_UPLOAD_PREFIX = 'luckydraw/uploads/';
 const BLOB_ENTRY_PREFIX = 'luckydraw/entries/';
 
+function getRedisConfig() {
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
+  return url && token ? { url: url.replace(/\/+$/, ''), token } : null;
+}
+
+export function isRedisStorageEnabled() {
+  return Boolean(getRedisConfig());
+}
+
 export function isGistStorageEnabled() {
+  if (isRedisStorageEnabled()) return false;
   return Boolean(process.env.GIST_STORE_ID && process.env.GIST_STORE_TOKEN);
 }
 
 export function isBlobStorageEnabled() {
-  if (isGistStorageEnabled()) return false;
+  if (isRedisStorageEnabled() || isGistStorageEnabled()) return false;
   return Boolean(
     process.env.BLOB_READ_WRITE_TOKEN ||
       (process.env.VERCEL_OIDC_TOKEN && process.env.BLOB_STORE_ID)
@@ -262,6 +273,27 @@ function normalizeStoreData(rawObj) {
   return data;
 }
 
+async function redisCmd(...args) {
+  const cfg = getRedisConfig();
+  if (!cfg) throw new Error('Redis config missing');
+  const res = await fetch(cfg.url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${cfg.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(args),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    throw new Error(`Redis cmd failed: ${res.status} ${txt.slice(0, 160)}`);
+  }
+  const data = await res.json();
+  if (data.error) throw new Error(`Redis error: ${data.error}`);
+  return data.result;
+}
+
 async function gistFetchAllFiles() {
   const gistId = process.env.GIST_STORE_ID;
   const token = process.env.GIST_STORE_TOKEN;
@@ -336,7 +368,7 @@ class DataStore {
     this.lastGistFetchAt = 0;
     this.cachedEntryBlobs = [];
     this.initializedLocal = false;
-    if (!isGistStorageEnabled() && !isBlobStorageEnabled() && !isServerlessRuntime()) {
+    if (!isRedisStorageEnabled() && !isGistStorageEnabled() && !isBlobStorageEnabled() && !isServerlessRuntime()) {
       this.loadLocalSync();
     }
   }
@@ -369,6 +401,14 @@ class DataStore {
 
   async saveParticipantEntry(eventId, participant) {
     if (!eventId || !participant?.id) return;
+    if (isRedisStorageEnabled()) {
+      try {
+        await redisCmd('HSET', `luckydraw:entries:${eventId}`, participant.id, JSON.stringify(participant));
+      } catch (err) {
+        console.error('[Redis entry write error]', err?.message || err);
+      }
+      return;
+    }
     if (isGistStorageEnabled()) {
       try {
         const fname = `entry_${eventId}_${participant.id}.json`;
@@ -392,6 +432,12 @@ class DataStore {
 
   async deleteParticipantEntries(eventId, ids = []) {
     if (!eventId || !Array.isArray(ids) || ids.length === 0) return;
+    if (isRedisStorageEnabled()) {
+      try {
+        await redisCmd('HDEL', `luckydraw:entries:${eventId}`, ...ids);
+      } catch {}
+      return;
+    }
     if (isGistStorageEnabled()) {
       try {
         const patch = {};
@@ -474,6 +520,42 @@ class DataStore {
   }
 
   async ensureLoaded(forceCloudRefresh = false) {
+    if (isRedisStorageEnabled()) {
+      try {
+        const rawStore = await redisCmd('GET', 'luckydraw:store');
+        if (rawStore) {
+          const normalized = normalizeStoreData(JSON.parse(rawStore));
+          for (const ev of normalized.events) {
+            const rawHash = await redisCmd('HGETALL', `luckydraw:entries:${ev.id}`);
+            if (Array.isArray(rawHash) && rawHash.length >= 2) {
+              const deletedSet = new Set(ev.deletedParticipantIds || []);
+              const byId = new Map();
+              for (const p of ev.participants || []) {
+                if (!deletedSet.has(p.id)) byId.set(p.id, p);
+              }
+              for (let i = 0; i < rawHash.length; i += 2) {
+                try {
+                  const entry = JSON.parse(rawHash[i + 1]);
+                  if (entry?.id && !deletedSet.has(entry.id) && !byId.has(entry.id)) {
+                    byId.set(entry.id, entry);
+                  }
+                } catch {}
+              }
+              ev.participants = Array.from(byId.values());
+            }
+          }
+          this.data = normalized;
+        } else if (!this.data) {
+          this.data = normalizeStoreData(null);
+          await this.save();
+        }
+      } catch (err) {
+        console.error('[Redis ensureLoaded error]', err?.message || err);
+        if (!this.data) this.data = normalizeStoreData(null);
+      }
+      return this.data;
+    }
+
     if (isGistStorageEnabled()) {
       const now = Date.now();
       if (this.data && now - this.lastGistFetchAt < 1800) {
@@ -655,6 +737,10 @@ class DataStore {
   async save() {
     if (!this.data) this.data = normalizeStoreData(null);
     this.data.revision = Math.max(Date.now(), (this.data.revision || 0) + 1);
+    if (isRedisStorageEnabled()) {
+      await redisCmd('SET', 'luckydraw:store', JSON.stringify(this.data));
+      return;
+    }
     if (isGistStorageEnabled()) {
       await gistPatchFiles({ 'store.json': { content: JSON.stringify(this.data) } });
       this.lastGistFetchAt = 0;
@@ -668,6 +754,22 @@ class DataStore {
   }
 
   async loadRuntime() {
+    if (isRedisStorageEnabled()) {
+      try {
+        const raw = await redisCmd('GET', 'luckydraw:runtime');
+        if (raw) {
+          const rt = JSON.parse(raw);
+          if (rt && typeof rt === 'object') {
+            this.runtime = {
+              commands: Array.isArray(rt.commands) ? rt.commands : [],
+              stageStatusByEvent: rt.stageStatusByEvent || {},
+              lastJoin: rt.lastJoin || null,
+            };
+          }
+        }
+      } catch {}
+      return this.runtime;
+    }
     if (isGistStorageEnabled()) {
       // ensureLoaded에서 이미 최신 runtime.json을 함께 가져옴
       return this.runtime;
@@ -686,6 +788,14 @@ class DataStore {
   }
 
   async saveRuntime() {
+    if (isRedisStorageEnabled()) {
+      try {
+        await redisCmd('SET', 'luckydraw:runtime', JSON.stringify(this.runtime));
+      } catch (err) {
+        console.error('[Redis runtime write error]', err?.message || err);
+      }
+      return;
+    }
     if (isGistStorageEnabled()) {
       try {
         await gistPatchFiles({ 'runtime.json': { content: JSON.stringify(this.runtime) } });

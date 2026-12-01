@@ -99,7 +99,11 @@ export default function AdminPage() {
               >
                 {eventsSummary.map((ev) => (
                   <option key={ev.id} value={ev.id}>
-                    {ev.title} ({ev.participantCount}명)
+                    {ev.title} (
+                    {ev.id === activeEvent.id
+                      ? (activeEvent.participants || []).length
+                      : ev.participantCount}
+                    명)
                   </option>
                 ))}
               </select>

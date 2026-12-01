@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import {
   store,
+  isRedisStorageEnabled,
   isGistStorageEnabled,
   isBlobStorageEnabled,
   isServerlessRuntime,
@@ -77,7 +78,9 @@ function buildStatePayload(port) {
     networkUrls: getLocalNetworkUrls(port),
     port,
     isCloud: isServerlessRuntime(),
-    storageMode: isGistStorageEnabled()
+    storageMode: isRedisStorageEnabled()
+      ? 'upstash-redis'
+      : isGistStorageEnabled()
       ? 'github-gist'
       : isBlobStorageEnabled()
       ? 'vercel-blob'
