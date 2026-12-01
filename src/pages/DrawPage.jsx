@@ -863,7 +863,7 @@ export default function DrawPage() {
           )}
         </div>
 
-        {/* 우측 여유 공간 정중앙에 원형 버튼 도킹 */}
+        {/* 우측 여유 공간(중앙보다 10% 하단)에 원형 버튼 도킹 */}
         {candidates.length > 0 && (
           <div
             id="stage-orb-portal-root"
@@ -872,7 +872,7 @@ export default function DrawPage() {
                 ? 'calc((100vw - 4.5vw - min(81vw, 1920px)) / 2)'
                 : 'calc((100vw - 4.5vw - min(80vw, 1840px)) / 2)',
             }}
-            className="shrink-0 flex items-center justify-center py-1 sm:py-0 sm:fixed sm:top-1/2 sm:right-[var(--orb-right)] sm:-translate-y-1/2 sm:translate-x-1/2 z-30"
+            className="shrink-0 flex items-center justify-center py-1 sm:py-0 sm:fixed sm:top-[60%] sm:right-[var(--orb-right)] sm:-translate-y-1/2 sm:translate-x-1/2 z-30"
           />
         )}
       </main>
