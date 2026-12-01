@@ -70,6 +70,23 @@ export default function ParticipantsTab({
   const [bulkBusy, setBulkBusy] = useState(false);
 
   const participants = event?.participants || [];
+
+  // 동시 등록이나 중간 삭제로 entryOrder가 겹치거나 비어도
+  // 항상 1 ~ 총인원수까지 정확히 연속 순번이 맞도록 등록시각 기준으로 부여
+  const displayOrderById = useMemo(() => {
+    const sorted = [...participants].sort((a, b) => {
+      const ta = new Date(a.createdAt || 0).getTime();
+      const tb = new Date(b.createdAt || 0).getTime();
+      if (ta !== tb) return ta - tb;
+      const oa = Number(a.entryOrder || 0);
+      const ob = Number(b.entryOrder || 0);
+      if (oa !== ob) return oa - ob;
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+    const map = new Map();
+    sorted.forEach((p, idx) => map.set(p.id, idx + 1));
+    return map;
+  }, [participants]);
   const memosByParticipantId = useMemo(() => {
     const map = new Map();
     for (const h of event?.drawHistory || []) {
@@ -122,7 +139,7 @@ export default function ParticipantsTab({
     const dir = sortDir === 'asc' ? 1 : -1;
     list.sort((a, b) => {
       if (sortField === 'entryOrder') {
-        return ((a.entryOrder || 0) - (b.entryOrder || 0)) * dir;
+        return ((displayOrderById.get(a.id) || 0) - (displayOrderById.get(b.id) || 0)) * dir;
       }
       if (sortField === 'code') {
         return String(a.code || '').localeCompare(String(b.code || '')) * dir;
@@ -147,7 +164,7 @@ export default function ParticipantsTab({
     });
 
     return list;
-  }, [participants, searchQuery, statusFilter, sortField, sortDir, event, memosByParticipantId]);
+  }, [participants, searchQuery, statusFilter, sortField, sortDir, event, memosByParticipantId, displayOrderById]);
 
   const handleQuickAdd = async (e) => {
     e.preventDefault();
@@ -476,7 +493,7 @@ export default function ParticipantsTab({
     const rows = filteredAndSorted.map((p) => {
       const winMemos = (memosByParticipantId.get(p.id) || []).join(' / ');
       return [
-        p.entryOrder || '',
+        displayOrderById.get(p.id) || '',
         `="${p.code}"`,
         `"${(p.name || '').replace(/"/g, '""')}"`,
         `"${(p.org || '').replace(/"/g, '""')}"`,
@@ -935,7 +952,7 @@ export default function ParticipantsTab({
                         />
                       </td>
                       <td className="py-3 px-3 text-xs font-bold text-[#4A4845] tabular-nums">
-                        {p.entryOrder}
+                        {displayOrderById.get(p.id) || p.entryOrder}
                       </td>
 
                       <td className="py-3 px-3">
