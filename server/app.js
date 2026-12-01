@@ -300,7 +300,29 @@ export function createApp({ port = Number(process.env.PORT || 3000) } = {}) {
     for (const key of allowedFields) {
       if (req.body[key] !== undefined) {
         if (['posterConfig', 'stageConfig', 'soundConfig'].includes(key) && typeof req.body[key] === 'object') {
-          ev[key] = { ...(ev[key] || {}), ...req.body[key] };
+          if (key === 'stageConfig') {
+            const OVERLAY_KEYS = [
+              'showStandbyCover',
+              'showCeremonyFlag',
+              'activeDeckId',
+              'currentSlideIndex',
+              'slideBlackout',
+            ];
+            const incomingCfg = req.body.stageConfig || {};
+            const existingCfg = ev.stageConfig || {};
+            const existingTs = Number(existingCfg._overlayTs || 0);
+            const incomingTs = Number(incomingCfg._overlayTs || 0);
+            const touchesOverlay = OVERLAY_KEYS.some((k) => incomingCfg[k] !== undefined);
+            const merged = { ...existingCfg, ...incomingCfg };
+            if (touchesOverlay) {
+              merged._overlayTs = Math.max(Date.now(), existingTs + 1, incomingTs);
+            } else if (existingTs > 0) {
+              merged._overlayTs = existingTs;
+            }
+            ev.stageConfig = merged;
+          } else {
+            ev[key] = { ...(ev[key] || {}), ...req.body[key] };
+          }
         } else if (['maxQrPerDevice', 'maxEntriesPerPerson', 'maxWinsPerPerson'].includes(key)) {
           ev[key] = Math.max(0, Math.floor(Number(req.body[key]) || 0));
         } else {

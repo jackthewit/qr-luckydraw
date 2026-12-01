@@ -325,6 +325,30 @@ class DataStore {
           // Vercel Blob 일시적 복제 지연(Eventual Consistency)으로 과거 리비전이 읽혀
           // 대기 장표·설정 등이 이전 상태로 되돌아가는 현상을 원천 차단
           if (!this.data || (normalized.revision || 0) >= (this.data.revision || 0)) {
+            // 참가자 등록 등 다른 인스턴스의 쓰기로 옛 stageConfig 오버레이가 덮어쓰이지 않도록 _overlayTs 보존
+            if (this.data?.events && normalized?.events) {
+              const prevById = new Map(this.data.events.map((e) => [e.id, e]));
+              const OVERLAY_KEYS = [
+                'showStandbyCover',
+                'showCeremonyFlag',
+                'activeDeckId',
+                'currentSlideIndex',
+                'slideBlackout',
+              ];
+              for (const ev of normalized.events) {
+                const prevEv = prevById.get(ev.id);
+                const prevTs = Number(prevEv?.stageConfig?._overlayTs || 0);
+                const nextTs = Number(ev?.stageConfig?._overlayTs || 0);
+                if (prevTs > nextTs) {
+                  ev.stageConfig = { ...(ev.stageConfig || {}), _overlayTs: prevTs };
+                  for (const key of OVERLAY_KEYS) {
+                    if (prevEv.stageConfig[key] !== undefined) {
+                      ev.stageConfig[key] = prevEv.stageConfig[key];
+                    }
+                  }
+                }
+              }
+            }
             this.data = normalized;
           }
         } else if (!this.data) {

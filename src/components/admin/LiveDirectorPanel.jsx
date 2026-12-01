@@ -271,7 +271,8 @@ export default function LiveDirectorPanel({
     patchStage({ showStandbyCover: false, showCeremonyFlag: false });
   };
 
-  const handleToggleStandbyCover = () => {
+  const handleSwitchToSlideMode = (e) => {
+    e?.currentTarget?.blur?.();
     if (isGameRunning || needsMemoToProceed) {
       if (needsMemoToProceed) {
         setMemoError('먼저 이번 당첨 메모를 남기고 확정해 주세요.');
@@ -280,14 +281,12 @@ export default function LiveDirectorPanel({
       return;
     }
     if (isCelebrationOpen) sendStageCommand(event.id, 'close-celebration');
-    const nextStandby = !showStandbyCover;
-    if (nextStandby) {
-      stopCeremonyAudio();
-      setCeremonyPanelOpen(false);
-    }
+    stopCeremonyAudio();
+    setCeremonyPanelOpen(false);
+    // 장표 송출 모드 버튼은 항상 켜기 전용 (실수로 두 번 클릭하거나 Space 키로 꺼지는 현상 방지)
     patchStage({
-      showStandbyCover: nextStandby,
-      ...(nextStandby ? { showCeremonyFlag: false } : {}),
+      showStandbyCover: true,
+      showCeremonyFlag: false,
     });
   };
 
@@ -409,7 +408,7 @@ export default function LiveDirectorPanel({
             <button
               type="button"
               disabled={isGameRunning || needsMemoToProceed}
-              onClick={handleToggleStandbyCover}
+              onClick={handleSwitchToSlideMode}
               className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition ${
                 showStandbyCover && !showCeremonyFlag
                   ? 'bg-[#2563EB] text-[#FFFFFF]'
@@ -423,7 +422,10 @@ export default function LiveDirectorPanel({
             <button
               type="button"
               disabled={isGameRunning || needsMemoToProceed}
-              onClick={handleSwitchToGameMode}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                handleSwitchToGameMode();
+              }}
               className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition ${
                 !showStandbyCover && !showCeremonyFlag
                   ? 'bg-[#161514] text-[#FACC15]'

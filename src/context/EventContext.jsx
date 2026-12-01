@@ -2,6 +2,97 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 
 const EventContext = createContext(null);
 const CHANNEL_NAME = 'luckydraw_zero_delay_bus_v1';
+const STAGE_OVERLAY_STORAGE_KEY = 'luckydraw_stage_overlay_lock_v1';
+const STAGE_OVERLAY_KEYS = [
+  'showStandbyCover',
+  'showCeremonyFlag',
+  'activeDeckId',
+  'currentSlideIndex',
+  'slideBlackout',
+];
+
+function readLocalStageOverlayMap() {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(STAGE_OVERLAY_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function readLocalStageOverlay(eventId) {
+  if (!eventId) return null;
+  const map = readLocalStageOverlayMap();
+  const entry = map[eventId];
+  return entry && typeof entry === 'object' ? entry : null;
+}
+
+function writeLocalStageOverlay(eventId, partialStageCfg) {
+  if (typeof window === 'undefined' || !eventId || !partialStageCfg) return null;
+  try {
+    const map = readLocalStageOverlayMap();
+    const prev = map[eventId] && typeof map[eventId] === 'object' ? map[eventId] : {};
+    const nextTs = Math.max(
+      Date.now(),
+      Number(partialStageCfg._overlayTs || 0),
+      Number(prev._overlayTs || 0) + 1
+    );
+    const nextEntry = { ...prev, _overlayTs: nextTs };
+    for (const key of STAGE_OVERLAY_KEYS) {
+      if (partialStageCfg[key] !== undefined) {
+        nextEntry[key] = partialStageCfg[key];
+      }
+    }
+    map[eventId] = nextEntry;
+    window.localStorage.setItem(STAGE_OVERLAY_STORAGE_KEY, JSON.stringify(map));
+    return nextEntry;
+  } catch {
+    return null;
+  }
+}
+
+function hasOverlayKey(stageCfg) {
+  if (!stageCfg || typeof stageCfg !== 'object') return false;
+  return STAGE_OVERLAY_KEYS.some((k) => stageCfg[k] !== undefined);
+}
+
+// 참가자 QR 등록 등 서버 저장 경합/복제 지연으로 옛날 stageConfig가 내려와도
+// 운영자가 이 기기에서 설정한 최신 장표 송출/태극기/슬라이드 페이지 상태를 절대 되돌리지 않도록 보호
+function protectIncomingStateOverlay(incoming) {
+  if (!incoming || !incoming.activeEvent) return incoming;
+  const ev = incoming.activeEvent;
+  const localOv = readLocalStageOverlay(ev.id);
+  const serverCfg = ev.stageConfig || {};
+  const serverTs = Number(serverCfg._overlayTs || 0);
+  const localTs = Number(localOv?._overlayTs || 0);
+
+  if (!localOv || localTs <= 0) {
+    return incoming;
+  }
+
+  // 다른 원격 기기가 명백히 더 최신 타임스탬프로 무대 모드를 변경한 경우에만 로컬을 갱신
+  if (serverTs > localTs) {
+    writeLocalStageOverlay(ev.id, { ...serverCfg, _overlayTs: serverTs });
+    return incoming;
+  }
+
+  // 로컬 오버레이가 최신이거나 같으면(서버가 _overlayTs 없는 옛 스냅샷을 줬을 때 포함) 로컬 값 최우선 유지
+  const mergedStageConfig = { ...serverCfg, _overlayTs: localTs };
+  for (const key of STAGE_OVERLAY_KEYS) {
+    if (localOv[key] !== undefined) {
+      mergedStageConfig[key] = localOv[key];
+    }
+  }
+  return {
+    ...incoming,
+    activeEvent: {
+      ...ev,
+      stageConfig: mergedStageConfig,
+    },
+  };
+}
 
 function isLocalHostname() {
   if (typeof window === 'undefined') return true;
@@ -47,12 +138,13 @@ export function EventProvider({ children }) {
 
   stateRef.current = state;
 
-  // 과거 리비전 스냅샷이 현재 최신 상태를 되돌리지 못하도록 단조 증가 가드 적용
+  // 과거 리비전 스냅샷이 현재 최신 상태를 되돌리지 못하도록 단조 증가 가드 + 장표 오버레이 보호 적용
   const applyIncomingState = useCallback((incoming, { force = false } = {}) => {
     if (!incoming) return;
+    const protectedIncoming = protectIncomingStateOverlay(incoming);
     setState((prev) => {
       const prevRev = Number(prev.revision || 0);
-      const nextRev = Number(incoming.revision || 0);
+      const nextRev = Number(protectedIncoming.revision || 0);
       if (!force && prevRev > 0 && nextRev > 0 && nextRev < prevRev) {
         return prev;
       }
@@ -60,7 +152,7 @@ export function EventProvider({ children }) {
         ...prev,
         loading: false,
         error: null,
-        ...incoming,
+        ...protectedIncoming,
       };
     });
   }, []);
@@ -94,11 +186,12 @@ export function EventProvider({ children }) {
       const res = await fetch('/api/state', { cache: 'no-store' });
       if (!res.ok) throw new Error('상태를 불러오지 못했습니다.');
       const data = await res.json();
+      const protectedData = protectIncomingStateOverlay(data);
       setState((prev) => ({
         ...prev,
         loading: false,
         error: null,
-        ...data,
+        ...protectedData,
       }));
     } catch (err) {
       setState((prev) => ({ ...prev, loading: false, error: err.message }));
@@ -115,6 +208,9 @@ export function EventProvider({ children }) {
         const { type, payload } = ev.data || {};
         if (type === 'instant-stage-patch' && payload) {
           localPatchLockUntilRef.current = Date.now() + 2500;
+          if (payload.patch?.stageConfig && hasOverlayKey(payload.patch.stageConfig)) {
+            writeLocalStageOverlay(payload.eventId, payload.patch.stageConfig);
+          }
           setState((prev) => {
             if (!prev.activeEvent || prev.activeEvent.id !== payload.eventId) return prev;
             return {
@@ -148,6 +244,31 @@ export function EventProvider({ children }) {
         } catch {}
       }, 80);
     }
+
+    // 같은 기기의 다른 창(/admin ↔ /draw)에서 localStorage 오버레이 상태가 바뀌면 0ms 즉시 동기화
+    const onStorageSync = (ev) => {
+      if (ev.key !== STAGE_OVERLAY_STORAGE_KEY) return;
+      setState((prev) => {
+        if (!prev.activeEvent) return prev;
+        const localOv = readLocalStageOverlay(prev.activeEvent.id);
+        if (!localOv) return prev;
+        const curTs = Number(prev.activeEvent.stageConfig?._overlayTs || 0);
+        const nextTs = Number(localOv._overlayTs || 0);
+        if (nextTs <= curTs) return prev;
+        const merged = { ...(prev.activeEvent.stageConfig || {}), _overlayTs: nextTs };
+        for (const key of STAGE_OVERLAY_KEYS) {
+          if (localOv[key] !== undefined) merged[key] = localOv[key];
+        }
+        return {
+          ...prev,
+          activeEvent: {
+            ...prev.activeEvent,
+            stageConfig: merged,
+          },
+        };
+      });
+    };
+    window.addEventListener('storage', onStorageSync);
 
     const useLocalSse = isLocalHostname();
     let es = null;
@@ -220,17 +341,17 @@ export function EventProvider({ children }) {
         try {
           const msg = JSON.parse(evt.data);
           if (msg.type === 'state-updated' && msg.payload) {
-            setState((prev) => ({ ...prev, loading: false, error: null, ...msg.payload }));
+            applyIncomingState(msg.payload);
           } else if (msg.type === 'participant-joined' && msg.payload) {
             if (msg.payload.state) {
-              setState((prev) => ({ ...prev, loading: false, error: null, ...msg.payload.state }));
+              applyIncomingState(msg.payload.state);
             }
             if (msg.payload.participant) {
               showJoinToast(msg.payload.participant);
             }
           } else if (msg.type === 'winner-drawn' && msg.payload) {
             if (msg.payload.state) {
-              setState((prev) => ({ ...prev, loading: false, error: null, ...msg.payload.state }));
+              applyIncomingState(msg.payload.state);
             }
             if (msg.payload.winners) {
               setRecentWin({ eventId: msg.payload.eventId, winners: msg.payload.winners, _ts: Date.now() });
@@ -252,6 +373,7 @@ export function EventProvider({ children }) {
 
     return () => {
       cancelled = true;
+      window.removeEventListener('storage', onStorageSync);
       es?.close();
       if (pollTimer) clearInterval(pollTimer);
       bcRef.current?.close?.();
@@ -297,27 +419,38 @@ export function EventProvider({ children }) {
   const updateEvent = useCallback(
     async (eventId, patch) => {
       localPatchLockUntilRef.current = Date.now() + 3000;
+      let nextPatch = patch;
+      if (patch?.stageConfig && hasOverlayKey(patch.stageConfig)) {
+        const savedOv = writeLocalStageOverlay(eventId, patch.stageConfig);
+        nextPatch = {
+          ...patch,
+          stageConfig: {
+            ...patch.stageConfig,
+            _overlayTs: savedOv?._overlayTs || Date.now(),
+          },
+        };
+      }
       setState((prev) => {
         if (!prev.activeEvent || prev.activeEvent.id !== eventId) return prev;
         return {
           ...prev,
           activeEvent: {
             ...prev.activeEvent,
-            ...patch,
-            stageConfig: patch.stageConfig
-              ? { ...(prev.activeEvent.stageConfig || {}), ...patch.stageConfig }
+            ...nextPatch,
+            stageConfig: nextPatch.stageConfig
+              ? { ...(prev.activeEvent.stageConfig || {}), ...nextPatch.stageConfig }
               : prev.activeEvent.stageConfig,
-            soundConfig: patch.soundConfig
-              ? { ...(prev.activeEvent.soundConfig || {}), ...patch.soundConfig }
+            soundConfig: nextPatch.soundConfig
+              ? { ...(prev.activeEvent.soundConfig || {}), ...nextPatch.soundConfig }
               : prev.activeEvent.soundConfig,
           },
         };
       });
-      postInstantBus('instant-stage-patch', { eventId, patch });
+      postInstantBus('instant-stage-patch', { eventId, patch: nextPatch });
 
       return apiCall(`/api/events/${eventId}`, {
         method: 'PATCH',
-        body: JSON.stringify(patch),
+        body: JSON.stringify(nextPatch),
       });
     },
     [apiCall, postInstantBus]
