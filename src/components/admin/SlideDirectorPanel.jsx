@@ -11,8 +11,16 @@ import {
   Gamepad2,
   Loader2,
   AlertCircle,
+  Music,
+  Play,
+  Pause,
+  Square,
+  Volume2,
+  Repeat,
+  TrendingDown,
 } from 'lucide-react';
 import standbyCoverUrl from '../../assets/standby-cover.jpg';
+import { EVENT_CUE_TRACKS } from '../../utils/ceremonyAssets.js';
 import {
   DEFAULT_COVER_DECK_ID,
   isPptxAutoConvertAvailable,
@@ -60,6 +68,128 @@ export default function SlideDirectorPanel({
   const fileInputRef = useRef(null);
   const activeThumbRef = useRef(null);
   const pptxSupported = isPptxAutoConvertAvailable();
+
+  // 장표 송출 모드 전용 행사 진행 음원(등장·퇴장·시상식 BGM) 플레이어 상태
+  const cueAudioRef = useRef(null);
+  const fadeTimerRef = useRef(null);
+  const [activeCueId, setActiveCueId] = useState('');
+  const [isCuePlaying, setIsCuePlaying] = useState(false);
+  const [cueLoop, setCueLoop] = useState(false);
+  const [cueVolume, setCueVolume] = useState(85);
+  const [cueTime, setCueTime] = useState({ current: 0, duration: 0 });
+  const [isFadingOut, setIsFadingOut] = useState(false);
+
+  const formatCueTime = (sec) => {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  };
+
+  const clearFadeTimer = () => {
+    if (fadeTimerRef.current) {
+      clearInterval(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
+    setIsFadingOut(false);
+  };
+
+  const stopCueAudio = useCallback(() => {
+    clearFadeTimer();
+    const audio = cueAudioRef.current;
+    if (audio) {
+      audio.pause();
+      try {
+        audio.currentTime = 0;
+      } catch {}
+    }
+    setIsCuePlaying(false);
+    setActiveCueId('');
+    setCueTime({ current: 0, duration: 0 });
+  }, []);
+
+  const fadeOutAndStopCue = () => {
+    const audio = cueAudioRef.current;
+    if (!audio || audio.paused) {
+      stopCueAudio();
+      return;
+    }
+    clearFadeTimer();
+    setIsFadingOut(true);
+    const startVol = audio.volume;
+    const steps = 18;
+    let step = 0;
+    fadeTimerRef.current = setInterval(() => {
+      step += 1;
+      const ratio = Math.max(0, 1 - step / steps);
+      try {
+        audio.volume = startVol * ratio;
+      } catch {}
+      if (step >= steps) {
+        stopCueAudio();
+      }
+    }, 85);
+  };
+
+  const handlePlayCueTrack = (track) => {
+    clearFadeTimer();
+    if (activeCueId === track.id && cueAudioRef.current) {
+      if (cueAudioRef.current.paused) {
+        cueAudioRef.current.volume = Math.max(0.05, Math.min(1, cueVolume / 100));
+        cueAudioRef.current.play().catch(() => {});
+        setIsCuePlaying(true);
+      } else {
+        cueAudioRef.current.pause();
+        setIsCuePlaying(false);
+      }
+      return;
+    }
+
+    if (cueAudioRef.current) {
+      cueAudioRef.current.pause();
+    }
+
+    const audio = new Audio(track.url);
+    audio.preload = 'auto';
+    audio.loop = Boolean(track.defaultLoop);
+    audio.volume = Math.max(0.05, Math.min(1, cueVolume / 100));
+    audio.onloadedmetadata = () => {
+      setCueTime({ current: 0, duration: audio.duration || 0 });
+    };
+    audio.ontimeupdate = () => {
+      setCueTime({ current: audio.currentTime || 0, duration: audio.duration || 0 });
+    };
+    audio.onended = () => {
+      if (!audio.loop) {
+        setIsCuePlaying(false);
+      }
+    };
+    cueAudioRef.current = audio;
+    setCueLoop(Boolean(track.defaultLoop));
+    setActiveCueId(track.id);
+    setIsCuePlaying(true);
+    audio.play().catch(() => setIsCuePlaying(false));
+  };
+
+  useEffect(() => {
+    if (cueAudioRef.current && !isFadingOut) {
+      cueAudioRef.current.volume = Math.max(0.05, Math.min(1, cueVolume / 100));
+    }
+  }, [cueVolume, isFadingOut]);
+
+  useEffect(() => {
+    if (cueAudioRef.current) {
+      cueAudioRef.current.loop = cueLoop;
+    }
+  }, [cueLoop]);
+
+  useEffect(() => {
+    return () => {
+      clearFadeTimer();
+      if (cueAudioRef.current) {
+        cueAudioRef.current.pause();
+        cueAudioRef.current = null;
+      }
+    };
+  }, []);
 
   const refreshDecks = useCallback(async () => {
     const list = await listSlideDecks();
@@ -537,6 +667,132 @@ export default function SlideDirectorPanel({
             </p>
           </div>
         </div>
+      </div>
+
+      {/* 하단: 행사 진행 음원 데크 (등장 · 퇴장 · 시상식 배경음악 · 슬라이드 넘김과 독립 재생) */}
+      <div className="rounded-2xl bg-[#FFFFFF] border-2 border-[#161514] p-3.5 sm:p-4 space-y-3 shadow-[3px_3px_0_#161514]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#161514] text-[#FACC15] text-xs font-black">
+              <Music className="w-3.5 h-3.5" />
+              <span>행사 진행 음원</span>
+            </span>
+            <span className="text-xs font-bold text-[#4A4845]">
+              등장 · 퇴장 · 시상식 배경음악 (장표를 넘겨도 음악이 끊기지 않습니다)
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Volume2 className="w-4 h-4 text-[#2563EB]" />
+            <input
+              type="range"
+              min={10}
+              max={100}
+              value={cueVolume}
+              onChange={(e) => setCueVolume(Number(e.target.value))}
+              aria-label="행사 음원 볼륨"
+              className="w-24 accent-[#2563EB] cursor-pointer"
+            />
+            <span className="text-xs font-black text-[#161514] tabular-nums w-9">{cueVolume}%</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {EVENT_CUE_TRACKS.map((track) => {
+            const isCurrent = activeCueId === track.id;
+            const playingThis = isCurrent && isCuePlaying;
+            return (
+              <button
+                key={track.id}
+                type="button"
+                onClick={() => handlePlayCueTrack(track)}
+                style={
+                  playingThis
+                    ? { backgroundColor: track.accent, color: '#FFFFFF' }
+                    : undefined
+                }
+                className={`px-3.5 py-3 rounded-xl border-2 border-[#161514] text-left flex items-center justify-between gap-2 cursor-pointer transition ${
+                  playingThis
+                    ? 'shadow-[3px_3px_0_#161514]'
+                    : isCurrent
+                    ? 'bg-[#FEF9C3] text-[#161514] shadow-[3px_3px_0_#161514]'
+                    : 'bg-[#FAF6EE] hover:bg-[#FEF9C3] text-[#161514] shadow-[2px_2px_0_#161514]'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-black truncate">{track.label}</div>
+                  <div
+                    className={`text-[11px] font-bold mt-0.5 truncate ${
+                      playingThis ? 'text-white/90' : 'text-[#4A4845]'
+                    }`}
+                  >
+                    {playingThis ? '▶ 재생 중 (클릭 시 일시정지)' : track.badge}
+                  </div>
+                </div>
+                <span
+                  className={`w-8 h-8 rounded-full border-2 border-[#161514] flex items-center justify-center shrink-0 ${
+                    playingThis ? 'bg-[#FACC15] text-[#161514]' : 'bg-[#FFFFFF] text-[#161514]'
+                  }`}
+                >
+                  {playingThis ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {activeCueId && (
+          <div className="flex flex-wrap items-center gap-2.5 bg-[#FAF6EE] border-2 border-[#161514] rounded-xl px-3.5 py-2">
+            <span className="text-xs font-black text-[#161514] shrink-0">
+              {EVENT_CUE_TRACKS.find((t) => t.id === activeCueId)?.shortLabel}
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={cueTime.duration || 100}
+              step={0.1}
+              value={cueTime.current}
+              onChange={(e) => {
+                const nextSec = Number(e.target.value);
+                if (cueAudioRef.current) cueAudioRef.current.currentTime = nextSec;
+                setCueTime((prev) => ({ ...prev, current: nextSec }));
+              }}
+              aria-label="행사 음원 재생 위치"
+              className="flex-1 min-w-[120px] accent-[#2563EB] cursor-pointer"
+            />
+            <span className="text-xs font-mono font-black text-[#4A4845] tabular-nums shrink-0">
+              {formatCueTime(cueTime.current)} / {formatCueTime(cueTime.duration)}
+            </span>
+            <button
+              type="button"
+              onClick={() => setCueLoop((l) => !l)}
+              title="반복 재생 전환"
+              className={`px-2.5 py-1 rounded-lg border-2 border-[#161514] text-xs font-black flex items-center gap-1 cursor-pointer transition ${
+                cueLoop ? 'bg-[#2563EB] text-[#FFFFFF]' : 'bg-[#FFFFFF] text-[#4A4845]'
+              }`}
+            >
+              <Repeat className="w-3.5 h-3.5" />
+              <span>{cueLoop ? '반복 ON' : '1회'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={isFadingOut || !isCuePlaying}
+              onClick={fadeOutAndStopCue}
+              className="px-2.5 py-1 rounded-lg bg-[#FEF9C3] hover:bg-[#FACC15] disabled:opacity-40 border-2 border-[#161514] text-xs font-black text-[#161514] flex items-center gap-1 cursor-pointer transition"
+            >
+              <TrendingDown className="w-3.5 h-3.5 text-[#EA4335]" />
+              <span>{isFadingOut ? '줄어드는 중...' : '서서히 정지'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={stopCueAudio}
+              className="px-2.5 py-1 rounded-lg bg-[#FEE2E2] hover:bg-[#EA4335] text-[#991B1B] hover:text-[#FFFFFF] border-2 border-[#161514] text-xs font-black flex items-center gap-1 cursor-pointer transition"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" />
+              <span>즉시 정지</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 하단: 전체 페이지 썸네일 스트립 (원하는 페이지 즉시 점프) */}
