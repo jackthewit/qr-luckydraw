@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import {
   store,
+  isGistStorageEnabled,
   isBlobStorageEnabled,
   isServerlessRuntime,
   generateUniqueCode,
@@ -76,7 +77,11 @@ function buildStatePayload(port) {
     networkUrls: getLocalNetworkUrls(port),
     port,
     isCloud: isServerlessRuntime(),
-    storageMode: isBlobStorageEnabled() ? 'vercel-blob' : 'local-file',
+    storageMode: isGistStorageEnabled()
+      ? 'github-gist'
+      : isBlobStorageEnabled()
+      ? 'vercel-blob'
+      : 'local-file',
   };
 }
 
@@ -491,20 +496,17 @@ export function createApp({ port = Number(process.env.PORT || 3000) } = {}) {
         (p) => normalizeIdentity(p.name, p.org) === targetKey
       );
       if (personMatches.length >= maxEntriesPerPerson) {
-        const matchedEntry = personMatches[personMatches.length - 1];
-        const label = matchedEntry?.org
-          ? `${matchedEntry.org} ${matchedEntry.name}님`
-          : `${matchedEntry?.name || cleanName}님`;
-        return res.status(409).json({
-          error:
-            maxEntriesPerPerson === 1
-              ? `이미 등록이 완료되셨습니다 '${label}'`
-              : `'${cleanName}' 님의 최대 등록 허용 횟수(${maxEntriesPerPerson}회)를 초과했습니다.`,
-          alreadyRegistered: true,
-          alreadyRegisteredByName: true,
-          participant: matchedEntry,
-          entries: personMatches,
-        });
+        // 전사 재스캔 시 이미 같은 이름+소속으로 등록된 참가자가 다시 QR을 찍어도
+        // 오류("이미 등록됨") 대신 기존 등록을 유지하며 정상 완료 화면으로 안내 (명단 중복 추가 방지)
+        const existing = personMatches[personMatches.length - 1];
+        existing.deviceToken = deviceToken || existing.deviceToken;
+        existing.cookieDeviceId = cookieDevId || existing.cookieDeviceId;
+        existing.deviceVersion = currentVer;
+        ev.updatedAt = new Date().toISOString();
+        await store.saveParticipantEntry(ev.id, existing);
+        await store.save();
+        const state = buildStatePayload(port);
+        return res.status(200).json({ participant: existing, deduplicated: true, state });
       }
     }
 
@@ -548,6 +550,7 @@ export function createApp({ port = Number(process.env.PORT || 3000) } = {}) {
 
     ev.participants.push(participant);
     ev.updatedAt = new Date().toISOString();
+    await store.saveParticipantEntry(ev.id, participant);
     await store.save();
     await store.recordRecentJoin(ev.id, participant);
 
@@ -623,6 +626,9 @@ export function createApp({ port = Number(process.env.PORT || 3000) } = {}) {
     }
 
     ev.updatedAt = new Date().toISOString();
+    if (mode !== 'sample' && added.length > 0) {
+      await Promise.all(added.map((p) => store.saveParticipantEntry(ev.id, p)));
+    }
     await store.save();
 
     const state = buildStatePayload(port);
@@ -703,13 +709,21 @@ export function createApp({ port = Number(process.env.PORT || 3000) } = {}) {
     }
 
     const { ids, deleteAll = false } = req.body || {};
+    if (!Array.isArray(ev.deletedParticipantIds)) ev.deletedParticipantIds = [];
+    let removedIds = [];
     if (deleteAll) {
+      removedIds = ev.participants.map((p) => p.id);
       ev.participants = [];
       ev.drawHistory = [];
     } else if (Array.isArray(ids) && ids.length > 0) {
       const idSet = new Set(ids);
+      removedIds = ids;
       ev.participants = ev.participants.filter((p) => !idSet.has(p.id));
       ev.drawHistory = ev.drawHistory.filter((h) => !idSet.has(h.participantId));
+    }
+    if (removedIds.length > 0) {
+      ev.deletedParticipantIds = Array.from(new Set([...ev.deletedParticipantIds, ...removedIds]));
+      await store.deleteParticipantEntries(ev.id, removedIds);
     }
 
     ev.updatedAt = new Date().toISOString();

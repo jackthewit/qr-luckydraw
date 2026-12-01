@@ -46,6 +46,8 @@ export default function ParticipantsTab({
   const [selectedIds, setSelectedIds] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({ name: '', org: '', code: '' });
+  const [confirmAction, setConfirmAction] = useState(''); // 'delete-selected' | 'delete-all' | 'delete-samples' | 'reset-draws'
+  const [deletingIds, setDeletingIds] = useState({});
 
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkText, setBulkText] = useState('');
@@ -235,28 +237,101 @@ export default function ParticipantsTab({
     }
   };
 
+  const sampleParticipantIds = useMemo(
+    () => participants.filter((p) => p.source === 'sample').map((p) => p.id),
+    [participants]
+  );
+
+  // 이름이 같지만 소속을 조금 다르게 입력한 "중복 추정" 참가자 그룹 자동 탐지
+  const duplicateNameGroups = useMemo(() => {
+    const map = new Map();
+    for (const p of participants) {
+      const normName = String(p.name || '').replace(/\s+/g, '').toLowerCase();
+      if (!normName) continue;
+      if (!map.has(normName)) map.set(normName, []);
+      map.get(normName).push(p);
+    }
+    const groups = [];
+    for (const [normName, list] of map.entries()) {
+      if (list.length >= 2) {
+        groups.push({
+          key: normName,
+          displayName: list[0].name,
+          members: [...list].sort((a, b) => (a.entryOrder || 0) - (b.entryOrder || 0)),
+        });
+      }
+    }
+    return groups.sort((a, b) => b.members.length - a.members.length || a.displayName.localeCompare(b.displayName, 'ko'));
+  }, [participants]);
+
+  const duplicateNameSet = useMemo(
+    () => new Set(duplicateNameGroups.map((g) => g.key)),
+    [duplicateNameGroups]
+  );
+
+  const armConfirm = (actionKey) => {
+    setConfirmAction(actionKey);
+    setTimeout(() => {
+      setConfirmAction((cur) => (cur === actionKey ? '' : cur));
+    }, 4500);
+  };
+
+  const handleDeleteOne = async (p) => {
+    if (deletingIds[p.id]) return;
+    setDeletingIds((prev) => ({ ...prev, [p.id]: true }));
+    try {
+      await deleteParticipants(event.id, { ids: [p.id] });
+      setSelectedIds((prev) => prev.filter((id) => id !== p.id));
+    } catch (err) {
+      setFormMsg(`삭제 오류: ${err.message}`);
+    } finally {
+      setDeletingIds((prev) => {
+        const next = { ...prev };
+        delete next[p.id];
+        return next;
+      });
+    }
+  };
+
+  const handleDeleteSamples = async () => {
+    if (sampleParticipantIds.length === 0) return;
+    if (confirmAction !== 'delete-samples') {
+      armConfirm('delete-samples');
+      return;
+    }
+    setConfirmAction('');
+    await deleteParticipants(event.id, { ids: sampleParticipantIds });
+    setSelectedIds((prev) => prev.filter((id) => !sampleParticipantIds.includes(id)));
+  };
+
   const handleDeleteSelected = async () => {
     if (selectedIds.length === 0) return;
-    if (!window.confirm(`선택한 참가자 ${selectedIds.length}명을 삭제하시겠습니까?`)) return;
+    if (confirmAction !== 'delete-selected') {
+      armConfirm('delete-selected');
+      return;
+    }
+    setConfirmAction('');
     await deleteParticipants(event.id, { ids: selectedIds });
     setSelectedIds([]);
   };
 
   const handleDeleteAll = async () => {
     if (participants.length === 0) return;
-    if (!window.confirm('정말 모든 참가자 명단과 당첨 내역을 비우시겠습니까?')) return;
+    if (confirmAction !== 'delete-all') {
+      armConfirm('delete-all');
+      return;
+    }
+    setConfirmAction('');
     await deleteParticipants(event.id, { deleteAll: true });
     setSelectedIds([]);
   };
 
   const handleResetAllDraws = async () => {
-    if (
-      !window.confirm(
-        '참가자 명단은 그대로 유지하고, 전원의 당첨·불참 기록을 초기 상태로 되돌리시겠습니까?'
-      )
-    ) {
+    if (confirmAction !== 'reset-draws') {
+      armConfirm('reset-draws');
       return;
     }
+    setConfirmAction('');
     await resetDraws(event.id);
   };
 
@@ -329,12 +404,83 @@ export default function ParticipantsTab({
         <button
           type="button"
           onClick={handleResetAllDraws}
-          className="py-2 px-4 rounded-xl bg-[#FEF9C3] hover:bg-[#FACC15] border-2 border-[#161514] text-[#161514] text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer"
+          className={`py-2 px-4 rounded-xl border-2 border-[#161514] text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer ${
+            confirmAction === 'reset-draws'
+              ? 'bg-[#EA4335] text-[#FFFFFF]'
+              : 'bg-[#FEF9C3] hover:bg-[#FACC15] text-[#161514]'
+          }`}
         >
           <RotateCcw className="w-4 h-4" />
-          <span>전원 당첨·불참 초기화</span>
+          <span>{confirmAction === 'reset-draws' ? '한 번 더 클릭 시 초기화 확정' : '전원 당첨·불참 초기화'}</span>
         </button>
       </div>
+
+      {/* ★ 동일 이름(중복 추정) 자동 감지 확인 패널 (소속을 조금 다르게 쓴 재등록자 1초 확인·정리) ★ */}
+      {duplicateNameGroups.length > 0 && (
+        <section className="rounded-2xl bg-[#FEF9C3] border-[3px] border-[#161514] shadow-[5px_5px_0_#EA4335] p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#161514]/15 pb-2.5">
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-1 rounded-lg bg-[#EA4335] text-[#FFFFFF] border-2 border-[#161514] text-xs font-black">
+                중복 추정 {duplicateNameGroups.length}명
+              </span>
+              <h2 className="text-sm sm:text-base font-black text-[#161514]">
+                같은 이름으로 2건 이상 등록된 인원 확인 (소속을 다르게 입력한 재등록자)
+              </h2>
+            </div>
+            <span className="text-xs font-extrabold text-[#4A4845]">
+              소속을 비교해 같은 분이면 1건만 남기고 [삭제]를 눌러 정리하세요
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {duplicateNameGroups.map((group) => (
+              <div
+                key={group.key}
+                className="rounded-xl bg-[#FFFFFF] border-2 border-[#161514] p-3 space-y-2"
+              >
+                <div className="text-xs sm:text-sm font-black text-[#161514] flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-[#FACC15] border border-[#161514]">
+                    {group.displayName}
+                  </span>
+                  <span className="text-[#EA4335] tabular-nums">{group.members.length}건 등록됨</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {group.members.map((m) => (
+                    <div
+                      key={m.id}
+                      className="rounded-lg bg-[#FAF6EE] border-2 border-[#161514]/30 px-3 py-2 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-[#161514] truncate">
+                          {m.name} · <span className="text-[#2563EB]">{m.org || '(소속 없음)'}</span>
+                        </div>
+                        <div className="text-[11px] font-bold text-[#4A4845] tabular-nums">
+                          #{m.code} · {m.source === 'qr' ? 'QR' : '관리자'} ·{' '}
+                          {m.createdAt
+                            ? new Date(m.createdAt).toLocaleTimeString('ko-KR', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                second: '2-digit',
+                              })
+                            : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={Boolean(deletingIds[m.id])}
+                        onClick={() => handleDeleteOne(m)}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#FEE2E2] hover:bg-[#EA4335] disabled:opacity-40 text-[#991B1B] hover:text-[#FFFFFF] border-2 border-[#161514] text-xs font-black shrink-0 cursor-pointer transition"
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 직접 인원 추가 및 일괄 도구 */}
       <section className="rounded-2xl bg-[#FFFFFF] border-2 border-[#161514] shadow-[4px_4px_0_#161514] p-5 space-y-4">
@@ -459,24 +605,56 @@ export default function ParticipantsTab({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 justify-end">
+          <div className="flex flex-wrap items-center gap-2 justify-end">
+            {sampleParticipantIds.length > 0 && (
+              <button
+                type="button"
+                onClick={handleDeleteSamples}
+                className={`px-3.5 py-2 rounded-xl border-2 border-[#161514] text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer tabular-nums transition ${
+                  confirmAction === 'delete-samples'
+                    ? 'bg-[#EA4335] text-[#FFFFFF]'
+                    : 'bg-[#FEF9C3] hover:bg-[#FACC15] text-[#161514]'
+                }`}
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>
+                  {confirmAction === 'delete-samples'
+                    ? `목업 ${sampleParticipantIds.length}명 삭제 확정 (클릭)`
+                    : `목업(샘플)만 삭제 (${sampleParticipantIds.length}명)`}
+                </span>
+              </button>
+            )}
             {selectedIds.length > 0 && (
               <button
                 type="button"
                 onClick={handleDeleteSelected}
-                className="px-3.5 py-2 rounded-xl bg-[#FEE2E2] hover:bg-[#EA4335] border-2 border-[#161514] text-[#991B1B] hover:text-[#FFFFFF] text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer tabular-nums transition"
+                className={`px-3.5 py-2 rounded-xl border-2 border-[#161514] text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer tabular-nums transition ${
+                  confirmAction === 'delete-selected'
+                    ? 'bg-[#EA4335] text-[#FFFFFF]'
+                    : 'bg-[#FEE2E2] hover:bg-[#EA4335] text-[#991B1B] hover:text-[#FFFFFF]'
+                }`}
               >
                 <Trash2 className="w-4 h-4" />
-                <span>선택 삭제 ({selectedIds.length}명)</span>
+                <span>
+                  {confirmAction === 'delete-selected'
+                    ? `선택 ${selectedIds.length}명 삭제 확정 (클릭)`
+                    : `선택 삭제 (${selectedIds.length}명)`}
+                </span>
               </button>
             )}
             <button
               type="button"
               onClick={handleDeleteAll}
-              className="px-3.5 py-2 rounded-xl bg-[#FAF6EE] hover:bg-[#FEE2E2] border-2 border-[#161514] text-[#161514] hover:text-[#991B1B] text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer transition"
+              className={`px-3.5 py-2 rounded-xl border-2 border-[#161514] text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer transition ${
+                confirmAction === 'delete-all'
+                  ? 'bg-[#EA4335] text-[#FFFFFF]'
+                  : 'bg-[#FAF6EE] hover:bg-[#FEE2E2] text-[#161514] hover:text-[#991B1B]'
+              }`}
             >
               <Trash2 className="w-4 h-4" />
-              <span>전체 명단 비우기</span>
+              <span>
+                {confirmAction === 'delete-all' ? '전체 명단 비우기 확정 (클릭)' : '전체 명단 비우기'}
+              </span>
             </button>
           </div>
         </div>
@@ -598,9 +776,16 @@ export default function ParticipantsTab({
                             className="w-28 px-2 py-1 rounded-lg bg-[#FFFFFF] border-2 border-[#2563EB] text-sm font-bold text-[#161514]"
                           />
                         ) : (
-                          <span className={p.isAbsent ? 'line-through text-[#991B1B]' : ''}>
-                            {p.name}
-                          </span>
+                          <>
+                            <span className={p.isAbsent ? 'line-through text-[#991B1B]' : ''}>
+                              {p.name}
+                            </span>
+                            {duplicateNameSet.has(String(p.name || '').replace(/\s+/g, '').toLowerCase()) && (
+                              <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-[#FEF9C3] border border-[#EA4335] text-[#991B1B] text-[10px] font-black align-middle">
+                                동일이름
+                              </span>
+                            )}
+                          </>
                         )}
                       </td>
 
@@ -752,10 +937,11 @@ export default function ParticipantsTab({
                             </button>
                             <button
                               type="button"
-                              onClick={() => deleteParticipants(event.id, { ids: [p.id] })}
+                              disabled={Boolean(deletingIds[p.id])}
+                              onClick={() => handleDeleteOne(p)}
                               title="참가자 삭제"
                               aria-label={`${p.name} 삭제`}
-                              className="p-1.5 rounded-lg hover:bg-[#FEE2E2] text-[#4A4845] hover:text-[#EA4335] cursor-pointer"
+                              className="p-1.5 rounded-lg hover:bg-[#FEE2E2] disabled:opacity-40 text-[#4A4845] hover:text-[#EA4335] cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>

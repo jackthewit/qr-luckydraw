@@ -297,11 +297,8 @@ export default function DrawPage() {
     return () => window.removeEventListener('luckydraw-raw-stage-cmd', onRawStageCmd);
   }, [handleCloseCelebration, moveWinnerToAbsentInModal, triggerAbsentReplacementDraw]);
 
-  useEffect(() => {
-    if (recentJoin && !isBusy && !celebrationWinners) {
-      sound.playJoinChime();
-    }
-  }, [recentJoin, isBusy, celebrationWinners]);
+  // 참가자가 QR로 추가되어도 송출 화면·음향에 어떠한 변동이나 방해도 주지 않도록 무음/무변동 유지
+  // (참가자 명단은 백그라운드에서만 조용히 안전하게 누적됩니다)
 
   const toggleGameFullscreen = useCallback(() => {
     if (typeof window !== 'undefined' && window.electronStage) {
@@ -654,7 +651,8 @@ export default function DrawPage() {
       )}
 
       {/* 실시간 신규 입장 토스트 */}
-      {recentJoin && !quickToast && !isGameOnlyFullscreen && !isBusy && !celebrationWinners && (
+      {/* 참가자 추가 시 무대 화면 변동을 완전히 방지하기 위해 입장 팝업 배너 비활성화 */}
+      {false && recentJoin && !quickToast && !isGameOnlyFullscreen && !isBusy && !celebrationWinners && (
         <div className="animate-stage-in fixed bottom-6 right-6 z-40 max-w-sm bg-[#FFFFFF] px-5 py-3 border-[3px] border-[#161514] shadow-[6px_6px_0_#0F9D58] flex items-center gap-3">
           <Sparkles className="w-5 h-5 text-[#0F9D58] shrink-0" />
           <div className="text-sm leading-snug">

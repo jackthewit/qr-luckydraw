@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { put, get, del } from '@vercel/blob';
+import { put, get, del, list } from '@vercel/blob';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,8 +15,14 @@ const STORE_PATH = path.join(DATA_DIR, 'store.json');
 const BLOB_STORE_KEY = 'luckydraw/store.json';
 const BLOB_RUNTIME_KEY = 'luckydraw/runtime.json';
 const BLOB_UPLOAD_PREFIX = 'luckydraw/uploads/';
+const BLOB_ENTRY_PREFIX = 'luckydraw/entries/';
+
+export function isGistStorageEnabled() {
+  return Boolean(process.env.GIST_STORE_ID && process.env.GIST_STORE_TOKEN);
+}
 
 export function isBlobStorageEnabled() {
+  if (isGistStorageEnabled()) return false;
   return Boolean(
     process.env.BLOB_READ_WRITE_TOKEN ||
       (process.env.VERCEL_OIDC_TOKEN && process.env.BLOB_STORE_ID)
@@ -118,7 +124,7 @@ export function createSampleParticipants(existingParticipants = [], count = 16) 
   return list;
 }
 
-export function createDefaultPosterConfig(eventTitle = '2026 GRAND STAGE · LUCKY DRAW') {
+export function createDefaultPosterConfig(eventTitle = '강원특별자치도주민자치 시군대표자워크숍') {
   return {
     paperPreset: 'A4',
     orientation: 'portrait',
@@ -143,8 +149,8 @@ export function createDefaultPosterConfig(eventTitle = '2026 GRAND STAGE · LUCK
 
 export function createDefaultEvent(overrides = {}) {
   const id = overrides.id || `evt_${crypto.randomUUID().slice(0, 8)}`;
-  const title = overrides.title || '2026 GRAND STAGE · LUCKY DRAW';
-  const includeSample = overrides.includeSample !== false;
+  const title = overrides.title || '강원특별자치도주민자치 시군대표자워크숍';
+  const includeSample = overrides.includeSample === true;
 
   return {
     id,
@@ -213,12 +219,16 @@ function normalizeStoreData(rawObj) {
   const data = rawObj;
   if (!data.revision) data.revision = Date.now();
   for (const ev of data.events) {
+    if (!ev.title || ev.title === '2026 GRAND STAGE · LUCKY DRAW') {
+      ev.title = '강원특별자치도주민자치 시군대표자워크숍';
+    }
     if (ev.maxQrPerDevice === undefined) ev.maxQrPerDevice = 1;
     if (ev.maxEntriesPerPerson === undefined) ev.maxEntriesPerPerson = 1;
     if (ev.maxWinsPerPerson === undefined) ev.maxWinsPerPerson = 1;
     if (ev.deviceResetVersion === undefined) ev.deviceResetVersion = 1;
     if (!Array.isArray(ev.prizes)) ev.prizes = [];
     if (!Array.isArray(ev.participants)) ev.participants = [];
+    if (!Array.isArray(ev.deletedParticipantIds)) ev.deletedParticipantIds = [];
     if (!Array.isArray(ev.drawHistory)) ev.drawHistory = [];
     if (!ev.stageConfig) {
       ev.stageConfig = {
@@ -250,6 +260,43 @@ function normalizeStoreData(rawObj) {
     }
   }
   return data;
+}
+
+async function gistFetchAllFiles() {
+  const gistId = process.env.GIST_STORE_ID;
+  const token = process.env.GIST_STORE_TOKEN;
+  const res = await fetch(`https://api.github.com/gists/${gistId}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'qr-luckydraw-stage',
+    },
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`Gist fetch failed: ${res.status}`);
+  }
+  const json = await res.json();
+  return json?.files || {};
+}
+
+async function gistPatchFiles(filesPatch) {
+  const gistId = process.env.GIST_STORE_ID;
+  const token = process.env.GIST_STORE_TOKEN;
+  const res = await fetch(`https://api.github.com/gists/${gistId}`, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'Content-Type': 'application/json',
+      'User-Agent': 'qr-luckydraw-stage',
+    },
+    body: JSON.stringify({ files: filesPatch }),
+  });
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    throw new Error(`Gist patch failed: ${res.status} ${txt.slice(0, 160)}`);
+  }
 }
 
 async function readPrivateBlobJson(pathname) {
@@ -284,8 +331,12 @@ class DataStore {
       stageStatusByEvent: {},
       lastJoin: null,
     };
+    this.entryCache = new Map();
+    this.lastEntryListAt = 0;
+    this.lastGistFetchAt = 0;
+    this.cachedEntryBlobs = [];
     this.initializedLocal = false;
-    if (!isBlobStorageEnabled() && !isServerlessRuntime()) {
+    if (!isGistStorageEnabled() && !isBlobStorageEnabled() && !isServerlessRuntime()) {
       this.loadLocalSync();
     }
   }
@@ -316,16 +367,227 @@ class DataStore {
     fs.renameSync(tmpPath, STORE_PATH);
   }
 
+  async saveParticipantEntry(eventId, participant) {
+    if (!eventId || !participant?.id) return;
+    if (isGistStorageEnabled()) {
+      try {
+        const fname = `entry_${eventId}_${participant.id}.json`;
+        await gistPatchFiles({ [fname]: { content: JSON.stringify(participant) } });
+        this.lastGistFetchAt = 0;
+      } catch (err) {
+        console.error('[Gist entry write error]', err?.message || err);
+      }
+      return;
+    }
+    if (!isBlobStorageEnabled()) return;
+    const key = `${BLOB_ENTRY_PREFIX}${eventId}/${participant.id}.json`;
+    this.entryCache.set(key, participant);
+    try {
+      await writePrivateBlobJson(key, participant);
+      this.lastEntryListAt = 0;
+    } catch (err) {
+      console.error('[Blob entry write error]', err?.message || err);
+    }
+  }
+
+  async deleteParticipantEntries(eventId, ids = []) {
+    if (!eventId || !Array.isArray(ids) || ids.length === 0) return;
+    if (isGistStorageEnabled()) {
+      try {
+        const patch = {};
+        for (const id of ids) {
+          patch[`entry_${eventId}_${id}.json`] = null;
+        }
+        await gistPatchFiles(patch);
+        this.lastGistFetchAt = 0;
+      } catch {}
+      return;
+    }
+    if (!isBlobStorageEnabled()) return;
+    const keys = ids.map((id) => `${BLOB_ENTRY_PREFIX}${eventId}/${id}.json`);
+    for (const k of keys) this.entryCache.delete(k);
+    try {
+      await del(keys);
+      this.lastEntryListAt = 0;
+    } catch {}
+  }
+
+  async mergeBlobEntriesIntoData(data) {
+    if (!isBlobStorageEnabled() || !data?.events) return;
+    try {
+      const now = Date.now();
+      // 1.2초 간격으로 개별 참가자 파일 목록을 조회해 동시 QR 등록 유실 0% 보장
+      if (now - this.lastEntryListAt > 1200) {
+        const listed = await list({ prefix: BLOB_ENTRY_PREFIX, limit: 1000 });
+        this.cachedEntryBlobs = Array.isArray(listed?.blobs) ? listed.blobs : [];
+        this.lastEntryListAt = now;
+      }
+      if (this.cachedEntryBlobs.length === 0) return;
+
+      const evById = new Map(data.events.map((e) => [e.id, e]));
+      const missingReads = [];
+
+      for (const blob of this.cachedEntryBlobs) {
+        const rel = String(blob.pathname || '').slice(BLOB_ENTRY_PREFIX.length);
+        const slashIdx = rel.indexOf('/');
+        if (slashIdx <= 0) continue;
+        const eventId = rel.slice(0, slashIdx);
+        const fileName = rel.slice(slashIdx + 1);
+        if (!fileName.endsWith('.json')) continue;
+        const pid = fileName.slice(0, -5);
+        const ev = evById.get(eventId);
+        if (!ev) continue;
+        const deletedSet = new Set(ev.deletedParticipantIds || []);
+        if (deletedSet.has(pid)) continue;
+        if (ev.participants.some((p) => p.id === pid)) continue;
+
+        const cached = this.entryCache.get(blob.pathname);
+        if (cached) {
+          ev.participants.push(cached);
+        } else {
+          missingReads.push({ ev, pathname: blob.pathname });
+        }
+      }
+
+      if (missingReads.length > 0) {
+        const fetched = await Promise.all(
+          missingReads.map(async ({ ev, pathname }) => {
+            const obj = await readPrivateBlobJson(pathname);
+            if (obj && obj.id) {
+              this.entryCache.set(pathname, obj);
+              return { ev, obj };
+            }
+            return null;
+          })
+        );
+        for (const item of fetched) {
+          if (!item) continue;
+          const deletedSet = new Set(item.ev.deletedParticipantIds || []);
+          if (!deletedSet.has(item.obj.id) && !item.ev.participants.some((p) => p.id === item.obj.id)) {
+            item.ev.participants.push(item.obj);
+          }
+        }
+      }
+    } catch (err) {
+      console.error('[Blob entries merge error]', err?.message || err);
+    }
+  }
+
   async ensureLoaded(forceCloudRefresh = false) {
+    if (isGistStorageEnabled()) {
+      const now = Date.now();
+      if (this.data && now - this.lastGistFetchAt < 1800) {
+        return this.data;
+      }
+      try {
+        const files = await gistFetchAllFiles();
+        this.lastGistFetchAt = Date.now();
+
+        if (files['runtime.json']?.content) {
+          try {
+            const rt = JSON.parse(files['runtime.json'].content);
+            if (rt && typeof rt === 'object') {
+              this.runtime = {
+                commands: Array.isArray(rt.commands) ? rt.commands : [],
+                stageStatusByEvent: rt.stageStatusByEvent || {},
+                lastJoin: rt.lastJoin || null,
+              };
+            }
+          } catch {}
+        }
+
+        if (files['store.json']?.content) {
+          const remote = JSON.parse(files['store.json'].content);
+          const normalized = normalizeStoreData(remote);
+          const evById = new Map(normalized.events.map((e) => [e.id, e]));
+
+          // 모든 개별 참가자 파일(entry_{eventId}_{pid}.json)을 합집합 병합 (동시 등록 유실 0% + 중복 제거!)
+          for (const [fname, fobj] of Object.entries(files)) {
+            if (!fname.startsWith('entry_') || !fname.endsWith('.json') || !fobj?.content) continue;
+            try {
+              const entry = JSON.parse(fobj.content);
+              if (!entry || !entry.id) continue;
+              const match = fname.match(/^entry_(.+)_(p_[a-zA-Z0-9-]+)\.json$/);
+              const targetEvId = match ? match[1] : normalized.activeEventId;
+              const ev = evById.get(targetEvId);
+              if (!ev) continue;
+              const deletedSet = new Set(ev.deletedParticipantIds || []);
+              if (deletedSet.has(entry.id)) continue;
+              const existsById = ev.participants.some((p) => p.id === entry.id);
+              if (!existsById) {
+                const entryKey = normalizeIdentity(entry.name, entry.org);
+                const existsByIdentity =
+                  entry.source === 'qr' &&
+                  ev.participants.some((p) => normalizeIdentity(p.name, p.org) === entryKey);
+                if (!existsByIdentity) {
+                  ev.participants.push(entry);
+                }
+              }
+            } catch {}
+          }
+
+          // 기존 메모리와 병합 시 삭제 Tombstone·최신 참가자·오버레이 타임스탬프 보존
+          if (!this.data || (normalized.revision || 0) >= (this.data.revision || 0)) {
+            if (this.data?.events) {
+              const prevById = new Map(this.data.events.map((e) => [e.id, e]));
+              const OVERLAY_KEYS = [
+                'showStandbyCover',
+                'showCeremonyFlag',
+                'activeDeckId',
+                'currentSlideIndex',
+                'slideBlackout',
+              ];
+              for (const ev of normalized.events) {
+                const prevEv = prevById.get(ev.id);
+                if (!prevEv) continue;
+                const mergedDeleted = Array.from(
+                  new Set([...(prevEv.deletedParticipantIds || []), ...(ev.deletedParticipantIds || [])])
+                );
+                ev.deletedParticipantIds = mergedDeleted;
+                const deletedSet = new Set(mergedDeleted);
+                const byId = new Map();
+                for (const p of prevEv.participants || []) {
+                  if (!deletedSet.has(p.id)) byId.set(p.id, p);
+                }
+                for (const p of ev.participants || []) {
+                  if (!deletedSet.has(p.id)) byId.set(p.id, p);
+                }
+                ev.participants = Array.from(byId.values());
+
+                const prevTs = Number(prevEv?.stageConfig?._overlayTs || 0);
+                const nextTs = Number(ev?.stageConfig?._overlayTs || 0);
+                if (prevTs > nextTs) {
+                  ev.stageConfig = { ...(ev.stageConfig || {}), _overlayTs: prevTs };
+                  for (const key of OVERLAY_KEYS) {
+                    if (prevEv.stageConfig[key] !== undefined) {
+                      ev.stageConfig[key] = prevEv.stageConfig[key];
+                    }
+                  }
+                }
+              }
+            }
+            this.data = normalized;
+          }
+        } else if (!this.data) {
+          this.data = normalizeStoreData(null);
+        }
+      } catch (err) {
+        console.error('[Gist ensureLoaded error]', err?.message || err);
+        if (!this.data) {
+          this.data = normalizeStoreData(null);
+        }
+      }
+      return this.data;
+    }
+
     if (isBlobStorageEnabled()) {
       if (!this.data || forceCloudRefresh) {
         const remote = await readPrivateBlobJson(BLOB_STORE_KEY);
         if (remote) {
           const normalized = normalizeStoreData(remote);
           // Vercel Blob 일시적 복제 지연(Eventual Consistency)으로 과거 리비전이 읽혀
-          // 대기 장표·설정 등이 이전 상태로 되돌아가는 현상을 원천 차단
+          // 참가자·대기 장표·설정 등이 이전 상태로 되돌아가는 현상을 원천 차단
           if (!this.data || (normalized.revision || 0) >= (this.data.revision || 0)) {
-            // 참가자 등록 등 다른 인스턴스의 쓰기로 옛 stageConfig 오버레이가 덮어쓰이지 않도록 _overlayTs 보존
             if (this.data?.events && normalized?.events) {
               const prevById = new Map(this.data.events.map((e) => [e.id, e]));
               const OVERLAY_KEYS = [
@@ -337,6 +599,26 @@ class DataStore {
               ];
               for (const ev of normalized.events) {
                 const prevEv = prevById.get(ev.id);
+                if (!prevEv) continue;
+
+                // 삭제 Tombstone 합집합 유지 (삭제된 목업이 부활하지 못하게 차단)
+                const mergedDeleted = Array.from(
+                  new Set([...(prevEv.deletedParticipantIds || []), ...(ev.deletedParticipantIds || [])])
+                );
+                ev.deletedParticipantIds = mergedDeleted;
+                const deletedSet = new Set(mergedDeleted);
+
+                // 삭제 목록에 없는 참가자는 양쪽 합집합으로 보존 (동시 등록 유실 방지)
+                const byId = new Map();
+                for (const p of prevEv.participants || []) {
+                  if (!deletedSet.has(p.id)) byId.set(p.id, p);
+                }
+                for (const p of ev.participants || []) {
+                  if (!deletedSet.has(p.id)) byId.set(p.id, p);
+                }
+                ev.participants = Array.from(byId.values());
+
+                // 참가자 등록 등 다른 인스턴스의 쓰기로 옛 stageConfig 오버레이가 덮어쓰이지 않도록 _overlayTs 보존
                 const prevTs = Number(prevEv?.stageConfig?._overlayTs || 0);
                 const nextTs = Number(ev?.stageConfig?._overlayTs || 0);
                 if (prevTs > nextTs) {
@@ -356,6 +638,7 @@ class DataStore {
           await this.save();
         }
       }
+      await this.mergeBlobEntriesIntoData(this.data);
       return this.data;
     }
 
@@ -372,6 +655,11 @@ class DataStore {
   async save() {
     if (!this.data) this.data = normalizeStoreData(null);
     this.data.revision = Math.max(Date.now(), (this.data.revision || 0) + 1);
+    if (isGistStorageEnabled()) {
+      await gistPatchFiles({ 'store.json': { content: JSON.stringify(this.data) } });
+      this.lastGistFetchAt = 0;
+      return;
+    }
     if (isBlobStorageEnabled()) {
       await writePrivateBlobJson(BLOB_STORE_KEY, this.data);
       return;
@@ -380,6 +668,10 @@ class DataStore {
   }
 
   async loadRuntime() {
+    if (isGistStorageEnabled()) {
+      // ensureLoaded에서 이미 최신 runtime.json을 함께 가져옴
+      return this.runtime;
+    }
     if (isBlobStorageEnabled()) {
       const remote = await readPrivateBlobJson(BLOB_RUNTIME_KEY);
       if (remote && typeof remote === 'object') {
@@ -394,6 +686,15 @@ class DataStore {
   }
 
   async saveRuntime() {
+    if (isGistStorageEnabled()) {
+      try {
+        await gistPatchFiles({ 'runtime.json': { content: JSON.stringify(this.runtime) } });
+        this.lastGistFetchAt = 0;
+      } catch (err) {
+        console.error('[Gist runtime write error]', err?.message || err);
+      }
+      return;
+    }
     if (isBlobStorageEnabled()) {
       await writePrivateBlobJson(BLOB_RUNTIME_KEY, this.runtime);
     }

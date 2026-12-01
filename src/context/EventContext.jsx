@@ -138,7 +138,7 @@ export function EventProvider({ children }) {
 
   stateRef.current = state;
 
-  // 과거 리비전 스냅샷이 현재 최신 상태를 되돌리지 못하도록 단조 증가 가드 + 장표 오버레이 보호 적용
+  // 과거 리비전 스냅샷이 현재 최신 상태를 되돌리지 못하도록 단조 증가 가드 + 장표 오버레이 보호 + 참가자 왔다갔다 방지 적용
   const applyIncomingState = useCallback((incoming, { force = false } = {}) => {
     if (!incoming) return;
     const protectedIncoming = protectIncomingStateOverlay(incoming);
@@ -148,11 +148,42 @@ export function EventProvider({ children }) {
       if (!force && prevRev > 0 && nextRev > 0 && nextRev < prevRev) {
         return prev;
       }
+
+      let finalIncoming = protectedIncoming;
+      if (
+        !force &&
+        prev.activeEvent &&
+        protectedIncoming.activeEvent &&
+        prev.activeEvent.id === protectedIncoming.activeEvent.id
+      ) {
+        const prevEv = prev.activeEvent;
+        const nextEv = protectedIncoming.activeEvent;
+        const deletedSet = new Set([
+          ...(prevEv.deletedParticipantIds || []),
+          ...(nextEv.deletedParticipantIds || []),
+        ]);
+        const mergedById = new Map();
+        for (const p of prevEv.participants || []) {
+          if (!deletedSet.has(p.id)) mergedById.set(p.id, p);
+        }
+        for (const p of nextEv.participants || []) {
+          if (!deletedSet.has(p.id)) mergedById.set(p.id, p);
+        }
+        finalIncoming = {
+          ...protectedIncoming,
+          activeEvent: {
+            ...nextEv,
+            deletedParticipantIds: Array.from(deletedSet),
+            participants: Array.from(mergedById.values()),
+          },
+        };
+      }
+
       return {
         ...prev,
         loading: false,
         error: null,
-        ...protectedIncoming,
+        ...finalIncoming,
       };
     });
   }, []);
@@ -332,7 +363,7 @@ export function EventProvider({ children }) {
       };
 
       runPoll();
-      pollTimer = setInterval(runPoll, 900);
+      pollTimer = setInterval(runPoll, 2500);
     };
 
     if (useLocalSse) {
