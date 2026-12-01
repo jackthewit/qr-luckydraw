@@ -210,6 +210,7 @@ export default function AdminPage() {
         {activeTab === 'participants' && (
           <ParticipantsTab
             event={activeEvent}
+            updateEvent={updateEvent}
             addParticipant={addParticipant}
             bulkAddParticipants={bulkAddParticipants}
             updateParticipant={updateParticipant}

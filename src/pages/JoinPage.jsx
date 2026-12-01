@@ -42,6 +42,7 @@ export default function JoinPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
   const [justSubmitted, setJustSubmitted] = useState(false);
+  const [lastSubmittedTicket, setLastSubmittedTicket] = useState(null);
   const orgInputRef = useRef(null);
 
   const formatPersonLabel = (person) => {
@@ -101,7 +102,7 @@ export default function JoinPage() {
     return currentEvent.participants.filter(
       (p) =>
         serverIds.has(p.id) ||
-        ((p.deviceVersion || 1) === currentVer && p.deviceToken && p.deviceToken === deviceToken)
+        (p.deviceToken && p.deviceToken === deviceToken)
     );
   }, [currentEvent, serverMyEntries, deviceToken]);
 
@@ -163,7 +164,11 @@ export default function JoinPage() {
         localStorage.setItem(savedIdsKey, JSON.stringify(prevIds));
       }
 
-      setServerMyEntries((prev) => [...prev, issued]);
+      setServerMyEntries((prev) => {
+        if (prev.some((x) => x.id === issued.id)) return prev;
+        return [...prev, issued];
+      });
+      setLastSubmittedTicket(issued);
       setName('');
       setOrg('');
       setJustSubmitted(true);
@@ -225,7 +230,17 @@ export default function JoinPage() {
   }
 
   const displayTitle = currentEvent.joinTitle?.trim() || currentEvent.title;
-  const shouldShowTicketView = myTickets.length > 0 && !showAddForm;
+  // 사후 중복 확인 모드(maxQrPerDevice === 0)에서는 재접속 시 "이미 등록됨" 대신 바로 입력창을 띄우고,
+  // 기기값(deviceToken/cookieDeviceId)만 백그라운드로 수집해 관리자가 사후 중복 예외처리할 수 있도록 지원
+  const isPostCheckMode = maxQrPerDevice === 0;
+  const displayedTickets = isPostCheckMode
+    ? lastSubmittedTicket
+      ? [lastSubmittedTicket]
+      : myTickets.slice(-1)
+    : myTickets;
+  const shouldShowTicketView = isPostCheckMode
+    ? justSubmitted && displayedTickets.length > 0 && !showAddForm
+    : myTickets.length > 0 && !showAddForm;
   const nameLabel = currentEvent.nameLabel || '이름';
   const orgLabel = currentEvent.orgLabel || '소속';
 
@@ -253,7 +268,7 @@ export default function JoinPage() {
         {/* 1) 등록 완료 / 이미 등록 완료 초대형 확인 화면 */}
         {shouldShowTicketView ? (
           <div className="space-y-5 animate-stage-in">
-            {myTickets.map((ticket, tIdx) => {
+            {displayedTickets.map((ticket, tIdx) => {
               const personDisplay = formatPersonLabel(ticket);
               const isAlreadyDone = !justSubmitted;
               return (

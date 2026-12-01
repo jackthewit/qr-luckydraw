@@ -24,8 +24,16 @@ import {
 } from 'lucide-react';
 import { getRemainingDraws } from '../../utils/eligibility.js';
 
+function getShortDeviceCode(p) {
+  const raw = p?.cookieDeviceId || p?.deviceToken || '';
+  if (!raw) return '';
+  const cleaned = String(raw).replace(/^(cdev_|dev_)/, '').replace(/[^a-zA-Z0-9]/g, '');
+  return cleaned.slice(0, 6).toUpperCase();
+}
+
 export default function ParticipantsTab({
   event,
+  updateEvent,
   addParticipant,
   bulkAddParticipants,
   updateParticipant,
@@ -48,6 +56,14 @@ export default function ParticipantsTab({
   const [editForm, setEditForm] = useState({ name: '', org: '', code: '' });
   const [confirmAction, setConfirmAction] = useState(''); // 'delete-selected' | 'delete-all' | 'delete-samples' | 'reset-draws'
   const [deletingIds, setDeletingIds] = useState({});
+  const [approvedExceptionKeys, setApprovedExceptionKeys] = useState(() => {
+    try {
+      const raw = localStorage.getItem('luckydraw_dup_exceptions_v1');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkText, setBulkText] = useState('');
@@ -242,32 +258,152 @@ export default function ParticipantsTab({
     [participants]
   );
 
-  // 이름이 같지만 소속을 조금 다르게 입력한 "중복 추정" 참가자 그룹 자동 탐지
-  const duplicateNameGroups = useMemo(() => {
-    const map = new Map();
-    for (const p of participants) {
-      const normName = String(p.name || '').replace(/\s+/g, '').toLowerCase();
-      if (!normName) continue;
-      if (!map.has(normName)) map.set(normName, []);
-      map.get(normName).push(p);
-    }
-    const groups = [];
-    for (const [normName, list] of map.entries()) {
-      if (list.length >= 2) {
-        groups.push({
-          key: normName,
-          displayName: list[0].name,
-          members: [...list].sort((a, b) => (a.entryOrder || 0) - (b.entryOrder || 0)),
-        });
+  // ★ 관리자 전용 사후 중복 탐지: 같은 기기(deviceToken / cookieDeviceId) + 같은 이름(소속 다름) 통합 분석 ★
+  const { duplicateGroups, duplicateDeviceIdSet, duplicateNameSet } = useMemo(() => {
+    const n = participants.length;
+    const parent = Array.from({ length: n }, (_, i) => i);
+    const find = (x) => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+    const union = (a, b) => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent[ra] = rb;
+    };
+
+    const byDeviceToken = new Map();
+    const byCookieId = new Map();
+    const byName = new Map();
+    const sameDeviceIdx = new Set();
+    const sameNameSet = new Set();
+
+    participants.forEach((p, idx) => {
+      if (p.deviceToken) {
+        if (byDeviceToken.has(p.deviceToken)) {
+          const first = byDeviceToken.get(p.deviceToken);
+          union(first, idx);
+          sameDeviceIdx.add(first);
+          sameDeviceIdx.add(idx);
+        } else {
+          byDeviceToken.set(p.deviceToken, idx);
+        }
       }
+      if (p.cookieDeviceId) {
+        if (byCookieId.has(p.cookieDeviceId)) {
+          const first = byCookieId.get(p.cookieDeviceId);
+          union(first, idx);
+          sameDeviceIdx.add(first);
+          sameDeviceIdx.add(idx);
+        } else {
+          byCookieId.set(p.cookieDeviceId, idx);
+        }
+      }
+      const normName = String(p.name || '').replace(/\s+/g, '').toLowerCase();
+      if (normName) {
+        if (byName.has(normName)) {
+          const first = byName.get(normName);
+          union(first, idx);
+          sameNameSet.add(normName);
+        } else {
+          byName.set(normName, idx);
+        }
+      }
+    });
+
+    const clusters = new Map();
+    for (let i = 0; i < n; i++) {
+      const root = find(i);
+      if (!clusters.has(root)) clusters.set(root, []);
+      clusters.get(root).push({ p: participants[i], idx: i });
     }
-    return groups.sort((a, b) => b.members.length - a.members.length || a.displayName.localeCompare(b.displayName, 'ko'));
+
+    const dupDevParticipantIds = new Set();
+    sameDeviceIdx.forEach((i) => dupDevParticipantIds.add(participants[i].id));
+
+    const groups = [];
+    for (const items of clusters.values()) {
+      if (items.length < 2) continue;
+      const members = items
+        .map((x) => x.p)
+        .sort((a, b) => (a.entryOrder || 0) - (b.entryOrder || 0));
+      const hasSameDevice = items.some((x) => sameDeviceIdx.has(x.idx));
+      const names = new Set(
+        members.map((m) => String(m.name || '').replace(/\s+/g, '').toLowerCase()).filter(Boolean)
+      );
+      const hasSameName = names.size < members.length;
+      const groupKey = members.map((m) => m.id).sort().join('|');
+      const deviceCodes = Array.from(new Set(members.map((m) => getShortDeviceCode(m)).filter(Boolean)));
+      groups.push({
+        key: groupKey,
+        title: hasSameDevice && hasSameName
+          ? `${members[0].name} (같은 기기 + 동일 이름)`
+          : hasSameDevice
+          ? `같은 휴대폰 재접속 (${members.map((m) => m.name).join(', ')})`
+          : `${members[0].name} (동일 이름 · 소속 차이)`,
+        hasSameDevice,
+        hasSameName,
+        deviceCodes,
+        members,
+      });
+    }
+
+    groups.sort(
+      (a, b) =>
+        Number(b.hasSameDevice) - Number(a.hasSameDevice) ||
+        b.members.length - a.members.length
+    );
+
+    return {
+      duplicateGroups: groups,
+      duplicateDeviceIdSet: dupDevParticipantIds,
+      duplicateNameSet: sameNameSet,
+    };
   }, [participants]);
 
-  const duplicateNameSet = useMemo(
-    () => new Set(duplicateNameGroups.map((g) => g.key)),
-    [duplicateNameGroups]
+  const approvedSet = useMemo(() => new Set(approvedExceptionKeys), [approvedExceptionKeys]);
+  const pendingDuplicateGroups = useMemo(
+    () => duplicateGroups.filter((g) => !approvedSet.has(g.key)),
+    [duplicateGroups, approvedSet]
   );
+
+  const handleApproveException = (groupKey) => {
+    setApprovedExceptionKeys((prev) => {
+      const next = Array.from(new Set([...prev, groupKey]));
+      try {
+        localStorage.setItem('luckydraw_dup_exceptions_v1', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const handleKeepOnlyOneInGroup = async (group, keepMember) => {
+    const toRemove = group.members.filter((m) => m.id !== keepMember.id).map((m) => m.id);
+    if (toRemove.length === 0) return;
+    setDeletingIds((prev) => {
+      const next = { ...prev };
+      toRemove.forEach((id) => (next[id] = true));
+      return next;
+    });
+    try {
+      await deleteParticipants(event.id, { ids: toRemove });
+      setSelectedIds((prev) => prev.filter((id) => !toRemove.includes(id)));
+    } catch (err) {
+      setFormMsg(`정리 오류: ${err.message}`);
+    } finally {
+      setDeletingIds((prev) => {
+        const next = { ...prev };
+        toRemove.forEach((id) => delete next[id]);
+        return next;
+      });
+    }
+  };
+
+  const isPostCheckMode = Number(event?.maxQrPerDevice ?? 1) === 0;
+  const handleTogglePostCheckMode = async () => {
+    if (!updateEvent) return;
+    await updateEvent(event.id, {
+      maxQrPerDevice: isPostCheckMode ? 1 : 0,
+      ...(isPostCheckMode ? {} : { resetDeviceLocks: true }),
+    });
+  };
 
   const armConfirm = (actionKey) => {
     setConfirmAction(actionKey);
@@ -401,80 +537,146 @@ export default function ParticipantsTab({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleResetAllDraws}
-          className={`py-2 px-4 rounded-xl border-2 border-[#161514] text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer ${
-            confirmAction === 'reset-draws'
-              ? 'bg-[#EA4335] text-[#FFFFFF]'
-              : 'bg-[#FEF9C3] hover:bg-[#FACC15] text-[#161514]'
-          }`}
-        >
-          <RotateCcw className="w-4 h-4" />
-          <span>{confirmAction === 'reset-draws' ? '한 번 더 클릭 시 초기화 확정' : '전원 당첨·불참 초기화'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {updateEvent && (
+            <button
+              type="button"
+              onClick={handleTogglePostCheckMode}
+              title="켜면 이미 등록한 폰이 재접속해도 차단 없이 받아 기기값을 기록하고, 아래 사후 중복 확인 패널에서 관리자만 보고 걸러낼 수 있습니다"
+              className={`py-2 px-3.5 rounded-xl border-2 border-[#161514] text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer ${
+                isPostCheckMode
+                  ? 'bg-[#DBEAFE] text-[#1E3A8A] hover:bg-[#BFDBFE]'
+                  : 'bg-[#FAF6EE] text-[#4A4845] hover:bg-[#E5E0D5]'
+              }`}
+            >
+              <Smartphone className="w-4 h-4 text-[#2563EB]" />
+              <span>
+                {isPostCheckMode
+                  ? '재접속 사후확인 모드 ON (기기값 추적 중)'
+                  : '재접속 사후확인 모드 OFF (1기기 1회 차단)'}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleResetAllDraws}
+            className={`py-2 px-4 rounded-xl border-2 border-[#161514] text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer ${
+              confirmAction === 'reset-draws'
+                ? 'bg-[#EA4335] text-[#FFFFFF]'
+                : 'bg-[#FEF9C3] hover:bg-[#FACC15] text-[#161514]'
+            }`}
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>{confirmAction === 'reset-draws' ? '한 번 더 클릭 시 초기화 확정' : '전원 당첨·불참 초기화'}</span>
+          </button>
+        </div>
       </div>
 
-      {/* ★ 동일 이름(중복 추정) 자동 감지 확인 패널 (소속을 조금 다르게 쓴 재등록자 1초 확인·정리) ★ */}
-      {duplicateNameGroups.length > 0 && (
+      {/* ★ 관리자 전용 사후 중복 확인 · 예외처리 패널 (같은 기기 재접속 + 동일 이름 통합 탐지) ★ */}
+      {pendingDuplicateGroups.length > 0 && (
         <section className="rounded-2xl bg-[#FEF9C3] border-[3px] border-[#161514] shadow-[5px_5px_0_#EA4335] p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#161514]/15 pb-2.5">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-1 rounded-lg bg-[#EA4335] text-[#FFFFFF] border-2 border-[#161514] text-xs font-black">
-                중복 추정 {duplicateNameGroups.length}명
+                관리자 전용 · 중복 의심 {pendingDuplicateGroups.length}그룹
               </span>
               <h2 className="text-sm sm:text-base font-black text-[#161514]">
-                같은 이름으로 2건 이상 등록된 인원 확인 (소속을 다르게 입력한 재등록자)
+                같은 기기(재접속) · 동일 이름 사후 중복 확인 및 예외처리
               </h2>
             </div>
             <span className="text-xs font-extrabold text-[#4A4845]">
-              소속을 비교해 같은 분이면 1건만 남기고 [삭제]를 눌러 정리하세요
+              기기값과 소속을 비교해 [이 건만 남기기]로 정리하거나, 정상 동명이인/대리접수는 [예외 인정]을 누르세요
             </span>
           </div>
 
           <div className="space-y-2.5">
-            {duplicateNameGroups.map((group) => (
+            {pendingDuplicateGroups.map((group) => (
               <div
                 key={group.key}
-                className="rounded-xl bg-[#FFFFFF] border-2 border-[#161514] p-3 space-y-2"
+                className="rounded-xl bg-[#FFFFFF] border-2 border-[#161514] p-3 space-y-2.5"
               >
-                <div className="text-xs sm:text-sm font-black text-[#161514] flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-[#FACC15] border border-[#161514]">
-                    {group.displayName}
-                  </span>
-                  <span className="text-[#EA4335] tabular-nums">{group.members.length}건 등록됨</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs sm:text-sm font-black text-[#161514] flex flex-wrap items-center gap-1.5">
+                    {group.hasSameDevice && (
+                      <span className="px-2 py-0.5 rounded bg-[#EA4335] text-[#FFFFFF] border border-[#161514] text-[11px]">
+                        📱 같은 기기 재접속
+                      </span>
+                    )}
+                    {group.hasSameName && (
+                      <span className="px-2 py-0.5 rounded bg-[#FACC15] text-[#161514] border border-[#161514] text-[11px]">
+                        👤 동일 이름
+                      </span>
+                    )}
+                    <span>{group.title}</span>
+                    {group.deviceCodes.length > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-[#EFF6FF] border border-[#2563EB] text-[#1E3A8A] text-[11px] font-mono">
+                        기기 #{group.deviceCodes.join(', #')}
+                      </span>
+                    )}
+                    <span className="text-[#EA4335] tabular-nums">({group.members.length}건)</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleApproveException(group.key)}
+                    className="px-2.5 py-1 rounded-lg bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#14532D] border-2 border-[#161514] text-xs font-black cursor-pointer transition"
+                  >
+                    ✓ 정상 예외 인정 (둘 다 유지)
+                  </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {group.members.map((m) => (
-                    <div
-                      key={m.id}
-                      className="rounded-lg bg-[#FAF6EE] border-2 border-[#161514]/30 px-3 py-2 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-black text-[#161514] truncate">
-                          {m.name} · <span className="text-[#2563EB]">{m.org || '(소속 없음)'}</span>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {group.members.map((m) => {
+                    const devCode = getShortDeviceCode(m);
+                    return (
+                      <div
+                        key={m.id}
+                        className="rounded-lg bg-[#FAF6EE] border-2 border-[#161514]/30 px-3 py-2.5 flex flex-col justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs sm:text-sm font-black text-[#161514] truncate">
+                            {m.name} · <span className="text-[#2563EB]">{m.org || '(소속 없음)'}</span>
+                          </div>
+                          <div className="text-[11px] font-bold text-[#4A4845] tabular-nums mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span>#{m.code}</span>
+                            {devCode && (
+                              <span className="px-1.5 py-0.2 rounded bg-[#DBEAFE] text-[#1E3A8A] font-mono font-black">
+                                기기:{devCode}
+                              </span>
+                            )}
+                            <span>
+                              {m.createdAt
+                                ? new Date(m.createdAt).toLocaleTimeString('ko-KR', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    second: '2-digit',
+                                  })
+                                : ''}
+                            </span>
+                          </div>
                         </div>
-                        <div className="text-[11px] font-bold text-[#4A4845] tabular-nums">
-                          #{m.code} · {m.source === 'qr' ? 'QR' : '관리자'} ·{' '}
-                          {m.createdAt
-                            ? new Date(m.createdAt).toLocaleTimeString('ko-KR', {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                                second: '2-digit',
-                              })
-                            : ''}
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={Boolean(deletingIds[m.id])}
+                            onClick={() => handleKeepOnlyOneInGroup(group, m)}
+                            className="flex-1 px-2 py-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-40 text-[#FFFFFF] border-2 border-[#161514] text-[11px] font-black cursor-pointer transition"
+                          >
+                            이 건만 남기기
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(deletingIds[m.id])}
+                            onClick={() => handleDeleteOne(m)}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#FEE2E2] hover:bg-[#EA4335] disabled:opacity-40 text-[#991B1B] hover:text-[#FFFFFF] border-2 border-[#161514] text-[11px] font-black shrink-0 cursor-pointer transition"
+                          >
+                            삭제
+                          </button>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={Boolean(deletingIds[m.id])}
-                        onClick={() => handleDeleteOne(m)}
-                        className="px-2.5 py-1.5 rounded-lg bg-[#FEE2E2] hover:bg-[#EA4335] disabled:opacity-40 text-[#991B1B] hover:text-[#FFFFFF] border-2 border-[#161514] text-xs font-black shrink-0 cursor-pointer transition"
-                      >
-                        삭제
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))}
@@ -780,8 +982,13 @@ export default function ParticipantsTab({
                             <span className={p.isAbsent ? 'line-through text-[#991B1B]' : ''}>
                               {p.name}
                             </span>
+                            {duplicateDeviceIdSet.has(p.id) && (
+                              <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-[#FEE2E2] border border-[#EA4335] text-[#991B1B] text-[10px] font-black align-middle">
+                                기기중복
+                              </span>
+                            )}
                             {duplicateNameSet.has(String(p.name || '').replace(/\s+/g, '').toLowerCase()) && (
-                              <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-[#FEF9C3] border border-[#EA4335] text-[#991B1B] text-[10px] font-black align-middle">
+                              <span className="ml-1 inline-flex items-center px-1.5 py-0.5 rounded bg-[#FEF9C3] border border-[#EA4335] text-[#991B1B] text-[10px] font-black align-middle">
                                 동일이름
                               </span>
                             )}
@@ -895,10 +1102,17 @@ export default function ParticipantsTab({
 
                       <td className="py-3 px-3 text-xs font-black">
                         {p.source === 'qr' ? (
-                          <span className="inline-flex items-center gap-1 text-[#0F9D58]">
-                            <Smartphone className="w-3.5 h-3.5" />
-                            QR
-                          </span>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="inline-flex items-center gap-1 text-[#0F9D58]">
+                              <Smartphone className="w-3.5 h-3.5" />
+                              QR
+                            </span>
+                            {getShortDeviceCode(p) && (
+                              <span className="text-[10px] font-mono text-[#4A4845]">
+                                #{getShortDeviceCode(p)}
+                              </span>
+                            )}
+                          </div>
                         ) : (
                           <span className="text-[#4A4845]">관리자</span>
                         )}

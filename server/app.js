@@ -189,7 +189,6 @@ export function createApp({ port = Number(process.env.PORT || 3000) } = {}) {
     const myEntries = ev.participants.filter(
       (p) =>
         p.source === 'qr' &&
-        (p.deviceVersion || 1) === currentVer &&
         ((cookieDevId && p.cookieDeviceId === cookieDevId) ||
           (clientToken && p.deviceToken === clientToken))
     );
@@ -470,7 +469,6 @@ export function createApp({ port = Number(process.env.PORT || 3000) } = {}) {
       const deviceMatches = ev.participants.filter(
         (p) =>
           p.source === 'qr' &&
-          (p.deviceVersion || 1) === currentVer &&
           ((cookieDevId && p.cookieDeviceId === cookieDevId) ||
             (deviceToken && p.deviceToken === deviceToken))
       );
